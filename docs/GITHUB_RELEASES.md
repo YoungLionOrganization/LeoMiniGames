@@ -187,3 +187,5 @@ Release API collections, draft responses and final publication responses are rea
 
 If `Prepare draft and upload exact asset set` fails, inspect its logs before retrying. A publisher-only correction may reuse a verified candidate within the explicit allowlist; application changes require a new successful artifact build.
 
+
+The Linux native workflow checks the architecture declared inside each DEB, RPM and Arch package before the installation tests. The expected architecture comes from the build matrix. The separate clean-runtime job still checks application startup, game sessions, codecs and audio after installation.
