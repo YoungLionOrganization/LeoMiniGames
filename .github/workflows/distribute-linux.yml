@@ -1,0 +1,371 @@
+name: Distribute Linux Channels
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: all
+      publish:
+        type: boolean
+        default: true
+    secrets:
+      APK_SIGNING_PRIVATE_KEY:
+        required: false
+      PACMAN_GPG_PRIVATE_KEY:
+        required: false
+      PACMAN_GPG_PASSPHRASE:
+        required: false
+      R2_ACCESS_KEY_ID:
+        required: false
+      R2_SECRET_ACCESS_KEY:
+        required: false
+      COPR_CONFIG:
+        required: false
+      LAUNCHPAD_GPG_PRIVATE_KEY:
+        required: false
+      LAUNCHPAD_GPG_PASSPHRASE:
+        required: false
+      SNAPCRAFT_STORE_CREDENTIALS:
+        required: false
+      OBS_TRIGGER_TOKEN:
+        required: false
+      OBS_SOURCE_CONFIG:
+        required: false
+      FLATPAK_GPG_PRIVATE_KEY:
+        required: false
+      FLATPAK_GPG_PASSPHRASE:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing published release tag (no new release required)
+        type: string
+        required: true
+        default: v0.7.5
+      channel:
+        description: Distribution channel
+        type: choice
+        options: [all, arch, alpine, copr, ppa, snap, obs, flatpak]
+        default: all
+      publish:
+        description: Publish using configured credentials (unchecked = build only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: linux-distribution-${{ inputs.tag || 'validation' }}-${{ inputs.channel || 'all' }}-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify published stable release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || 'v0.7.5' }}
+          CHANNEL: ${{ inputs.channel || 'all' }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "Publication must be dispatched from main." >&2
+            exit 1
+          fi
+          if [[ "$PUBLISH" == true ]]; then
+            jq -e --arg actor "$GITHUB_ACTOR" '.publishers | index($actor) != null' release/authorized_publishers.json
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          case "$CHANNEL" in all|arch|alpine|copr|ppa|snap|obs|flatpak) ;; *) exit 2;; esac
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and (.published_at != null)'
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'sha=%s\nversion=%s\ntag=%s\n' "$sha" "${TAG#v}" "$TAG" >> "$GITHUB_OUTPUT"
+  native:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: arch
+            runner: ubuntu-24.04
+          - channel: alpine
+            runner: ubuntu-24.04
+          - channel: alpine
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          path: automation
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Build and install native package in matching distribution
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          TAG: ${{ needs.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ matrix.channel }}
+          APK_SIGNING_PRIVATE_KEY: ${{ inputs.publish && matrix.channel == 'alpine' && secrets.APK_SIGNING_PRIVATE_KEY || '' }}
+          APK_SIGNING_PUBLIC_KEY: ${{ vars.APK_SIGNING_PUBLIC_KEY }}
+          APK_SIGNING_KEY_NAME: ${{ vars.APK_SIGNING_KEY_NAME }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [[ "$PUBLISH" == true && "$CHANNEL" == alpine ]]; then
+            test -n "$APK_SIGNING_PRIVATE_KEY"
+          fi
+          if [[ "$CHANNEL" == arch ]]; then
+            mkdir -p out
+            filename="LeoMiniGames-v$VERSION-Arch-x86_64.pkg.tar.zst"
+            bash automation/packaging/download-asset.sh "$TAG" "$filename" "out/leominigames-$VERSION-1-x86_64.pkg.tar.zst"
+          else
+            bash automation/packaging/build-channel.sh "$CHANNEL" "$VERSION"
+          fi
+      - name: Sign and publish native snapshot
+        if: inputs.publish && (inputs.channel == matrix.channel || inputs.channel == 'all')
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          TAG: ${{ needs.release.outputs.tag }}
+          PACMAN_GPG_PRIVATE_KEY: ${{ secrets.PACMAN_GPG_PRIVATE_KEY }}
+          PACMAN_GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
+          PACMAN_GPG_FINGERPRINT: ${{ vars.PACMAN_GPG_FINGERPRINT }}
+          PACMAN_REPO_NAME: ${{ vars.PACMAN_REPO_NAME }}
+          APK_SIGNING_KEY_NAME: ${{ vars.APK_SIGNING_KEY_NAME }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+          PACKAGE_REPOSITORY_URL: ${{ vars.PACKAGE_REPOSITORY_URL }}
+        run: bash automation/packaging/publish-native.sh "$CHANNEL" "$TAG"
+      - uses: actions/upload-artifact@v4
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          name: ${{ matrix.channel }}-${{ runner.arch }}
+          path: out/
+          if-no-files-found: error
+  source-stores:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [copr, ppa]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          path: automation
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Build source package
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          VERSION: ${{ needs.release.outputs.version }}
+          PPA_SERIES: ${{ vars.LAUNCHPAD_SERIES }}
+        run: bash automation/packaging/build-channel.sh "$CHANNEL" "$VERSION"
+      - uses: actions/upload-artifact@v4
+        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        with:
+          name: ${{ matrix.channel }}-source
+          path: out/
+          if-no-files-found: error
+      - name: Submit to configured store
+        if: inputs.publish && (inputs.channel == matrix.channel || inputs.channel == 'all')
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          COPR_PROJECT: ${{ vars.COPR_PROJECT || 'stable' }}
+          COPR_OWNER: ${{ vars.COPR_OWNER || 'younglion' }}
+          LAUNCHPAD_PPA: ${{ vars.LAUNCHPAD_PPA || (vars.LAUNCHPAD_TEAM && vars.LAUNCHPAD_PPA_STABLE && format('{0}/{1}', vars.LAUNCHPAD_TEAM, vars.LAUNCHPAD_PPA_STABLE)) || 'younglion/stable' }}
+          LAUNCHPAD_GPG_PRIVATE_KEY: ${{ secrets.LAUNCHPAD_GPG_PRIVATE_KEY }}
+          LAUNCHPAD_GPG_PASSPHRASE: ${{ secrets.LAUNCHPAD_GPG_PASSPHRASE }}
+          LAUNCHPAD_GPG_FINGERPRINT: ${{ vars.LAUNCHPAD_GPG_FINGERPRINT || '17CE75CB23C3B230' }}
+        run: bash automation/packaging/submit-store.sh "$CHANNEL"
+  snap:
+    needs: release
+    if: inputs.channel == 'snap' || inputs.channel == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: automation
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Prepare Snapcraft source
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          SNAP_NAME: ${{ vars.LEOMINIGAMES_SNAP_NAME || 'leominigames' }}
+        run: |
+          [[ "$SNAP_NAME" =~ ^[a-z0-9][a-z0-9-]+$ ]]
+          mkdir -p source/snap
+          sed -e "s/VERSION_PLACEHOLDER/$VERSION/" -e "s/^name: .*/name: $SNAP_NAME/" automation/packaging/snap/snapcraft.yaml > source/snap/snapcraft.yaml
+      - uses: snapcore/action-build@v1
+        id: snapcraft
+        with:
+          path: source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap
+          path: ${{ steps.snapcraft.outputs.snap }}
+          if-no-files-found: error
+      - name: Upload Snap and request stable release
+        if: inputs.publish
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
+          SNAP_NAME: ${{ vars.LEOMINIGAMES_SNAP_NAME || 'leominigames' }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$SNAPCRAFT_STORE_CREDENTIALS"
+          test -n "$SNAP_NAME"
+          [[ "$SNAP_NAME" != younglion ]]
+          sudo snap install snapcraft --classic || snapcraft --version
+          snapcraft status "$SNAP_NAME" || { echo "Register the LeoMiniGames Snap name before publishing." >&2; exit 1; }
+          snapcraft upload "$SNAP_FILE" --release=stable
+          snapcraft status "$SNAP_NAME"
+          for attempt in $(seq 1 12); do
+            if curl -fsS -H "Snap-Device-Series: 16" "https://api.snapcraft.io/v2/snaps/info/$SNAP_NAME" | jq -e --arg version "$VERSION" 'any(."channel-map"[]?; .version == $version and .channel.risk == "stable" and .channel.architecture == "amd64")'; then
+              echo "Snap stable amd64 version $VERSION verified." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Snap submitted but stable publication not verified." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+  obs:
+    needs: release
+    if: inputs.channel == 'obs' || inputs.channel == 'all'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: automation
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Prepare version-pinned OBS sources
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: bash automation/packaging/build-channel.sh obs "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-source
+          path: out/
+          if-no-files-found: error
+      - name: Submit OBS source or trigger existing source service
+        if: inputs.publish
+        env:
+          OBS_TRIGGER_TOKEN: ${{ secrets.OBS_TRIGGER_TOKEN }}
+          OBS_SOURCE_CONFIG: ${{ secrets.OBS_SOURCE_CONFIG }}
+          OBS_PROJECT: ${{ vars.OBS_PROJECT || 'home:younglion' }}
+          OBS_PACKAGE: ${{ vars.LEOMINIGAMES_OBS_PACKAGE || 'leominigames' }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$OBS_SOURCE_CONFIG" ]]; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y osc
+            umask 077
+            config=$(mktemp)
+            trap 'rm -f "$config"' EXIT
+            printf '%s\n' "$OBS_SOURCE_CONFIG" > "$config"
+            unset OBS_SOURCE_CONFIG
+            OBS_SOURCE_CONFIG_FILE="$config" bash automation/packaging/obs/upload-source.sh "$OBS_PROJECT" "$OBS_PACKAGE" "$VERSION" out
+            echo "OBS source submitted; verify remote build and publication." >> "$GITHUB_STEP_SUMMARY"
+          else
+            bash automation/packaging/submit-store.sh obs
+          fi
+  flatpak:
+    needs: release
+    if: inputs.channel == 'flatpak' || inputs.channel == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: automation
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Import exact release Flatpak bundles
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          VERSION: ${{ needs.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+          mkdir -p out
+          ostree --repo=out/repo init --mode=archive
+          for arch in x86_64 aarch64; do
+            filename="LeoMiniGames-v$VERSION-Linux-$arch.flatpak"
+            bash automation/packaging/download-asset.sh "$TAG" "$filename" "out/$filename"
+            flatpak build-import-bundle out/repo "out/$filename"
+          done
+          flatpak build-update-repo out/repo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-bundles
+          path: out/*.flatpak
+          if-no-files-found: error
+      - name: Sign and publish private Flatpak repository
+        if: inputs.publish
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          FLATPAK_GPG_PASSPHRASE: ${{ secrets.FLATPAK_GPG_PASSPHRASE }}
+          FLATPAK_GPG_FINGERPRINT: ${{ vars.FLATPAK_GPG_FINGERPRINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+          PACKAGE_REPOSITORY_URL: ${{ vars.PACKAGE_REPOSITORY_URL }}
+        run: bash automation/packaging/publish-flatpak.sh "$TAG"

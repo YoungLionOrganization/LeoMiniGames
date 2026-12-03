@@ -1,0 +1,20 @@
+# Maintainer: YoungLion <contact@younglion.xyz>
+pkgname=leominigames
+pkgver=VERSION_PLACEHOLDER
+pkgrel=0
+pkgdesc="LeoMiniGames"
+url="https://github.com/YoungLionOrganization/LeoMiniGames"
+arch="aarch64 x86_64"
+license="custom:LicenseRef-LMG-SAPEL-1.0"
+depends="qt6-qtdeclarative qt6-qtmultimedia-ffmpeg qt6-qtwayland qt6-qtimageformats libsecret font-dejavu"
+makedepends="cmake ninja qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtmultimedia-dev qt6-qtsvg-dev libsecret-dev pkgconf"
+source="$pkgname-$pkgver.tar.gz"
+builddir="$srcdir/$pkgname-$pkgver"
+options="!check"
+build() {
+    cmake -S "$builddir" -B "$builddir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
+    cmake --build "$builddir/build" --parallel 2
+}
+package() {
+    DESTDIR="$pkgdir" cmake --install "$builddir/build"
+}

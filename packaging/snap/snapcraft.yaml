@@ -1,0 +1,24 @@
+name: leominigames
+version: VERSION_PLACEHOLDER
+summary: Modular Qt mini-game platform
+description: Play builtin and downloadable games and customize the host with themes.
+base: core24
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+apps:
+  leominigames:
+    command: usr/bin/LeoMiniGames
+    extensions: [kde-neon-6]
+    plugs: [audio-playback, home, network, password-manager-service]
+parts:
+  host:
+    plugin: cmake
+    source: .
+    cmake-parameters:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/usr
+      - -DBUILD_TESTING=OFF
+    build-packages: [g++, pkg-config, libsecret-1-dev]
+    stage-packages: [libsecret-1-0]

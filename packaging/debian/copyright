@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: LeoMiniGames
+Source: https://github.com/YoungLionOrganization/LeoMiniGames
+
+Files: *
+Copyright: YoungLion and contributors
+License: LicenseRef-LMG-SAPEL-1.0
+ See the upstream LICENSE, NOTICE, LICENSING.md and LICENSE_METADATA.json
+ for the source-available host license and separately licensed components.
