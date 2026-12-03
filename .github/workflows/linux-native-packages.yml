@@ -21,26 +21,31 @@ jobs:
             distro: debian
             format: deb
             label: Debian-13-x86_64
+            arch: x86_64
           - runner: ubuntu-24.04-arm
             image: debian:13-slim
             distro: debian
             format: deb
             label: Debian-13-arm64
+            arch: aarch64
           - runner: ubuntu-24.04
             image: archlinux:latest
             distro: arch
             format: arch
             label: Arch-x86_64
+            arch: x86_64
           - runner: ubuntu-24.04
             image: fedora:43
             distro: fedora
             format: rpm
             label: Fedora-43-x86_64
+            arch: x86_64
           - runner: ubuntu-24.04-arm
             image: fedora:43
             distro: fedora
             format: rpm
             label: Fedora-43-arm64
+            arch: aarch64
     runs-on: ${{ matrix.runner }}
     container:
       image: ${{ matrix.image }}
@@ -92,14 +97,32 @@ jobs:
           else
             bash tools/package/package_linux_distro.sh build '${{ matrix.format }}'
           fi
+      - name: Resolve native package filename
+        id: native
+        shell: bash
+        env:
+          FORMAT: ${{ matrix.format }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          case "$FORMAT" in
+            deb) extension=deb;;
+            rpm) extension=rpm;;
+            arch) extension=pkg.tar.zst;;
+            *) exit 1;;
+          esac
+          printf 'package=dist/linux-native/LeoMiniGames-v%s-%s.%s\n' "$LMG_VERSION" "$LABEL" "$extension" >> "$GITHUB_OUTPUT"
+      - name: Validate embedded native package architecture
+        uses: YoungLionOrganization/github-release-template/.github/actions/linux-package-validation@b17631f729768d1032a8321fcbc6b0cecb576bf0
+        with:
+          package: ${{ steps.native.outputs.package }}
+          format: ${{ matrix.format }}
+          architecture: ${{ matrix.arch }}
       - name: Install, launch six games, reinstall and uninstall
         shell: bash
-        run: |
-          case '${{ matrix.format }}' in
-            deb) extension=deb;; rpm) extension=rpm;; arch) extension=pkg.tar.zst;;
-          esac
-          bash tools/ci/linux_package_smoke.sh \
-            "dist/linux-native/LeoMiniGames-v${LMG_VERSION}-${{ matrix.label }}.$extension" '${{ matrix.format }}'
+        env:
+          PACKAGE: ${{ steps.native.outputs.package }}
+          FORMAT: ${{ matrix.format }}
+        run: bash tools/ci/linux_package_smoke.sh "$PACKAGE" "$FORMAT"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
