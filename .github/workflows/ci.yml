@@ -31,6 +31,9 @@ jobs:
           python3 tools/validate_documentation.py
           python3 tests/test_sdk_tools.py
           python3 tests/test_ci_scripts.py
+          python3 tests/test_distribution.py
+          bash -n tools/release/sign-native.sh
+          for script in packaging/*.sh packaging/obs/*.sh; do bash -n "$script"; done
           python3 tests/test_linux_installer.py
           python3 tools/validate_project.py
           python3 tools/sanity_check.py

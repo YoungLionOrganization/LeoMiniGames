@@ -7,25 +7,32 @@ on:
       tag:
         required: true
         type: string
+      publish:
+        type: boolean
+        default: true
     secrets:
       APT_GPG_PRIVATE_KEY:
-        required: true
+        required: false
       APT_GPG_PASSPHRASE:
         required: false
       RPM_GPG_PRIVATE_KEY:
-        required: true
+        required: false
       RPM_GPG_PASSPHRASE:
         required: false
       R2_ACCESS_KEY_ID:
-        required: true
+        required: false
       R2_SECRET_ACCESS_KEY:
-        required: true
+        required: false
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release tag matching the selected ref
+        description: Existing published stable release tag
         required: true
         type: string
+      publish:
+        description: Publish signed repositories (unchecked = verify only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,10 +57,11 @@ jobs:
       - name: Verify stable publication and authorized manual operator
         env:
           EVENT: ${{ github.event_name }}
+          PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$EVENT" == workflow_dispatch ]]; then
+          if [[ "$PUBLISH" == true && "$EVENT" == workflow_dispatch ]]; then
             test "$GITHUB_REF" = refs/heads/main
             jq -e --arg actor "$GITHUB_ACTOR" '.publishers | index($actor) != null' release/authorized_publishers.json
           fi
@@ -62,10 +70,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/release/distribute.py download "$RELEASE_TAG" verified-assets
       - name: Install signing and repository tools
+        if: github.event_name == 'release' || inputs.publish
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-utils dpkg-dev gnupg rpm createrepo-c
       - name: Prepare signed APT and RPM repositories
+        if: github.event_name == 'release' || inputs.publish
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
           APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
@@ -75,6 +85,7 @@ jobs:
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
         run: bash tools/release/sign-native.sh verified-assets native-output
       - name: Publish downloads and signed repositories
+        if: github.event_name == 'release' || inputs.publish
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

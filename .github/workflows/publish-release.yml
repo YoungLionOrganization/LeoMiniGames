@@ -721,3 +721,16 @@ jobs:
     with:
       tag: ${{ needs.preflight.outputs.tag }}
     secrets: inherit
+
+  distribute-linux:
+    name: Distribute stable release to Linux channels
+    needs: [preflight, publish]
+    if: inputs.mode == 'publish' && needs.preflight.outputs.prerelease == 'false'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/distribute-linux.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      channel: all
+      publish: true
+    secrets: inherit

@@ -1,5 +1,7 @@
 name: Distribute Linux Channels
 on:
+  release:
+    types: [published]
   workflow_call:
     inputs:
       tag:
@@ -57,10 +59,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: linux-distribution-${{ inputs.tag || 'validation' }}-${{ inputs.channel || 'all' }}-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  group: linux-distribution-${{ github.event.release.tag_name || inputs.tag }}-${{ inputs.channel || 'all' }}
   cancel-in-progress: false
 jobs:
   release:
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.check.outputs.sha }}
@@ -70,20 +73,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
       - name: Verify published stable release
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || 'v0.7.5' }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           CHANNEL: ${{ inputs.channel || 'all' }}
-          PUBLISH: ${{ inputs.publish }}
+          PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [[ "$PUBLISH" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+          if [[ "$PUBLISH" == true && "$EVENT" != release && "$GITHUB_REF" != refs/heads/main ]]; then
             echo "Publication must be dispatched from main." >&2
             exit 1
           fi
-          if [[ "$PUBLISH" == true ]]; then
+          if [[ "$PUBLISH" == true && "$EVENT" != release ]]; then
             jq -e --arg actor "$GITHUB_ACTOR" '.publishers | index($actor) != null' release/authorized_publishers.json
           fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -108,28 +113,28 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           path: automation
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v6
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           ref: ${{ needs.release.outputs.sha }}
           path: source
           persist-credentials: false
       - name: Build and install native package in matching distribution
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         env:
           VERSION: ${{ needs.release.outputs.version }}
           TAG: ${{ needs.release.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ matrix.channel }}
-          APK_SIGNING_PRIVATE_KEY: ${{ inputs.publish && matrix.channel == 'alpine' && secrets.APK_SIGNING_PRIVATE_KEY || '' }}
+          APK_SIGNING_PRIVATE_KEY: ${{ (github.event_name == 'release' || inputs.publish) && matrix.channel == 'alpine' && secrets.APK_SIGNING_PRIVATE_KEY || '' }}
           APK_SIGNING_PUBLIC_KEY: ${{ vars.APK_SIGNING_PUBLIC_KEY }}
           APK_SIGNING_KEY_NAME: ${{ vars.APK_SIGNING_KEY_NAME }}
-          PUBLISH: ${{ inputs.publish }}
+          PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
         run: |
           if [[ "$PUBLISH" == true && "$CHANNEL" == alpine ]]; then
             test -n "$APK_SIGNING_PRIVATE_KEY"
@@ -142,7 +147,7 @@ jobs:
             bash automation/packaging/build-channel.sh "$CHANNEL" "$VERSION"
           fi
       - name: Sign and publish native snapshot
-        if: inputs.publish && (inputs.channel == matrix.channel || inputs.channel == 'all')
+        if: (github.event_name == 'release' || inputs.publish) && (github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all')
         env:
           CHANNEL: ${{ matrix.channel }}
           TAG: ${{ needs.release.outputs.tag }}
@@ -161,7 +166,7 @@ jobs:
           PACKAGE_REPOSITORY_URL: ${{ vars.PACKAGE_REPOSITORY_URL }}
         run: bash automation/packaging/publish-native.sh "$CHANNEL" "$TAG"
       - uses: actions/upload-artifact@v4
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           name: ${{ matrix.channel }}-${{ runner.arch }}
           path: out/
@@ -176,32 +181,32 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           path: automation
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v6
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           ref: ${{ needs.release.outputs.sha }}
           path: source
           persist-credentials: false
       - name: Build source package
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         env:
           CHANNEL: ${{ matrix.channel }}
           VERSION: ${{ needs.release.outputs.version }}
           PPA_SERIES: ${{ vars.LAUNCHPAD_SERIES }}
         run: bash automation/packaging/build-channel.sh "$CHANNEL" "$VERSION"
       - uses: actions/upload-artifact@v4
-        if: inputs.channel == matrix.channel || inputs.channel == 'all'
+        if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           name: ${{ matrix.channel }}-source
           path: out/
           if-no-files-found: error
       - name: Submit to configured store
-        if: inputs.publish && (inputs.channel == matrix.channel || inputs.channel == 'all')
+        if: (github.event_name == 'release' || inputs.publish) && (github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all')
         env:
           CHANNEL: ${{ matrix.channel }}
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
@@ -214,14 +219,14 @@ jobs:
         run: bash automation/packaging/submit-store.sh "$CHANNEL"
   snap:
     needs: release
-    if: inputs.channel == 'snap' || inputs.channel == 'all'
+    if: github.event_name == 'release' || inputs.channel == 'snap' || inputs.channel == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           path: automation
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
@@ -246,7 +251,7 @@ jobs:
           path: ${{ steps.snapcraft.outputs.snap }}
           if-no-files-found: error
       - name: Upload Snap and request stable release
-        if: inputs.publish
+        if: github.event_name == 'release' || inputs.publish
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
@@ -272,13 +277,13 @@ jobs:
           exit 1
   obs:
     needs: release
-    if: inputs.channel == 'obs' || inputs.channel == 'all'
+    if: github.event_name == 'release' || inputs.channel == 'obs' || inputs.channel == 'all'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
           path: automation
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
@@ -295,7 +300,7 @@ jobs:
           path: out/
           if-no-files-found: error
       - name: Submit OBS source or trigger existing source service
-        if: inputs.publish
+        if: github.event_name == 'release' || inputs.publish
         env:
           OBS_TRIGGER_TOKEN: ${{ secrets.OBS_TRIGGER_TOKEN }}
           OBS_SOURCE_CONFIG: ${{ secrets.OBS_SOURCE_CONFIG }}
@@ -319,14 +324,14 @@ jobs:
           fi
   flatpak:
     needs: release
-    if: inputs.channel == 'flatpak' || inputs.channel == 'all'
+    if: github.event_name == 'release' || inputs.channel == 'flatpak' || inputs.channel == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           path: automation
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
@@ -356,7 +361,7 @@ jobs:
           path: out/*.flatpak
           if-no-files-found: error
       - name: Sign and publish private Flatpak repository
-        if: inputs.publish
+        if: github.event_name == 'release' || inputs.publish
         env:
           TAG: ${{ needs.release.outputs.tag }}
           FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
