@@ -32,6 +32,8 @@ on:
         required: false
       SNAPCRAFT_STORE_CREDENTIALS:
         required: false
+      LEOMINIGAMES_SNAPCRAFT_STORE_CREDENTIALS:
+        required: false
       OBS_TRIGGER_TOKEN:
         required: false
       OBS_SOURCE_CONFIG:
@@ -292,7 +294,7 @@ jobs:
       - name: Upload Snap and request stable release
         if: github.event_name == 'release' || inputs.publish
         env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.LEOMINIGAMES_SNAPCRAFT_STORE_CREDENTIALS || secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           SNAP_FILE: ${{ steps.snap.outputs.file }}
           SNAP_NAME: ${{ vars.LEOMINIGAMES_SNAP_NAME || 'leominigames' }}
           VERSION: ${{ needs.release.outputs.version }}
