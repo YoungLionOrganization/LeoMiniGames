@@ -102,7 +102,7 @@ sys.stdout.buffer.write(Path(os.environ['RELEASE_FIXTURE']).read_bytes())
 
 
 class EmulatorWrapperTests(unittest.TestCase):
-    def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False):
+    def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             bin_dir = tmp/'bin'
@@ -152,7 +152,7 @@ elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
 elif 'logcat -d' in args:
-    print('PASS: HTTPS catalog probe; certificate validated; HTTP 200')
+    print(os.environ['TEST_PROBE_LOG'])
 ''')
             apk = tmp/'fixture.apk'
             if not missing: apk.write_bytes(b'control flow fixture only')
@@ -162,7 +162,9 @@ elif 'logcat -d' in args:
                        TEST_STUBBORN='1' if stubborn else '0',
                        LMG_AVDMANAGER=str(bin_dir/'avdmanager'),
                        TEST_AVD_FAILURE='1' if avd_failure else '0',
-                       TEST_EMPTY_AVD='1' if empty_avd else '0')
+                       TEST_EMPTY_AVD='1' if empty_avd else '0',
+                       LMG_ANDROID_CATALOG_POLICY=catalog_policy,
+                       TEST_PROBE_LOG=probe_log)
             for key in ('LD_LIBRARY_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH',
                         'QML2_IMPORT_PATH','QML_IMPORT_PATH','QT_QPA_PLATFORM','QT_QPA_PLATFORMTHEME'):
                 env[key] = '/fixture/android/qt'
@@ -181,6 +183,26 @@ elif 'logcat -d' in args:
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
                 self.assertIn('-no-snapshot', args)
+
+    def test_known_verified_catalog_denial_is_pr_only_and_reported(self):
+        denial = 'FAIL: HTTPS catalog probe: server replied with status code 403 HTTP 403 encrypted= true server= LiteSpeed content-type= text/html'
+        result, _, _ = self.run_wrapper(catalog_policy='pr', probe_log=denial)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Catalog availability NOT validated', result.stdout)
+        self.assertNotIn('completed a certificate-validated HTTPS catalog request', result.stdout)
+        result, _, _ = self.run_wrapper(probe_log=denial)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_pr_cannot_ignore_tls_or_other_http_failures(self):
+        for log in (
+            'FAIL: TLS backend unavailable',
+            'FAIL: HTTPS catalog probe: denied HTTP 403 encrypted= false server= LiteSpeed',
+            'FAIL: HTTPS catalog probe: denied HTTP 403 encrypted= true server= Other',
+            'FAIL: HTTPS catalog probe: outage HTTP 503 encrypted= true server= LiteSpeed',
+        ):
+            with self.subTest(log=log):
+                result, _, _ = self.run_wrapper(catalog_policy='pr', probe_log=log)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
 
     def test_dead_emulator_reports_startup_error_without_boot_timeout(self):
         result, _, _ = self.run_wrapper(failure=True)

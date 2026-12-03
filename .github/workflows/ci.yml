@@ -248,12 +248,14 @@ jobs:
       - name: Launch Intel APK on emulator
         if: matrix.abi == 'x86_64' || matrix.abi == 'x86'
         shell: bash
+        env:
+          LMG_ANDROID_CATALOG_POLICY: ${{ github.event_name == 'pull_request' && 'pr' || 'strict' }}
         run: |
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" "${{ matrix.abi }}"
-      - name: Compare host HTTPS response after emulator failure
-        if: failure() && (matrix.abi == 'x86_64' || matrix.abi == 'x86')
+      - name: Compare host HTTPS response after emulator failure or catalog denial
+        if: always() && (matrix.abi == 'x86_64' || matrix.abi == 'x86') && (failure() || hashFiles('android-smoke/catalog-blocked.txt') != '')
         shell: bash
         run: |
           mkdir -p android-smoke
@@ -321,12 +323,14 @@ jobs:
           test -n "$apk"
           python3 tools/validate_android_package.py "$apk" --abis arm64-v8a,armeabi-v7a,x86_64,x86
       - name: Launch universal APK on emulator
+        env:
+          LMG_ANDROID_CATALOG_POLICY: ${{ github.event_name == 'pull_request' && 'pr' || 'strict' }}
         run: |
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" universal
-      - name: Compare host HTTPS response after emulator failure
-        if: failure()
+      - name: Compare host HTTPS response after emulator failure or catalog denial
+        if: always() && (failure() || hashFiles('android-smoke/catalog-blocked.txt') != '')
         shell: bash
         run: |
           mkdir -p android-smoke
