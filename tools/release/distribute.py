@@ -109,8 +109,8 @@ def publish(tag, assets, native, metadata, expected):
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     require(run.isdecimal() and attempt.isdecimal(), "GitHub run and attempt must be numeric")
     public = os.environ["PACKAGE_REPOSITORY_URL"].rstrip("/")
-    require(re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9._/-]*)?", public),
-            "PACKAGE_REPOSITORY_URL must be an HTTPS URL")
+    require(public == "https://packages.younglion.xyz",
+            "PACKAGE_REPOSITORY_URL must be the YoungLion package domain")
     bucket = Bucket()
     prefix = f"leominigames/releases/{tag}"
     marker = f"{prefix}/distribution.json"

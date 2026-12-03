@@ -6,7 +6,8 @@ version="$2"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 name=leominigames
 mkdir -p work out
-git -C source archive --format=tar.gz --prefix="$name-$version/" HEAD > "work/$name-$version.tar.gz"
+# The official source ZIP excludes backend deployment material; source stores must too.
+git -C source archive --format=tar.gz --prefix="$name-$version/" HEAD -- . ':(exclude)deployment' > "work/$name-$version.tar.gz"
 case "$channel" in
   arch)
     # Reuse the exact release package rather than rebuilding the tested payload.

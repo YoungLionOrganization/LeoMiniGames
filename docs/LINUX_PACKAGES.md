@@ -28,3 +28,7 @@ After [building](BUILDING.md), use `LMG_PLATFORM_SUFFIX=Debian-13-x86_64 bash to
 `python3 tests/test_linux_installer.py` tests fresh install, upgrade, launch, uninstall, data retention, corrupt payloads and unrelated targets. Use `LMG_TEST_SETUP="/absolute/path/to/Setup.run" LMG_TEST_QPA_PLATFORM=xcb xvfb-run -a python3 tests/test_linux_installer.py` to exercise the exact packaged installer and deployed Qt runtime.
 
 Reusable native/Flatpak workflows run in CI and Build Release Artifacts. Native packages are installed, launched with Xvfb/xcb, reinstalled and removed. Flatpak is built, installed, launched inside its sandbox, reinstalled and removed. Portable artifact jobs test the installer with the deployed AppDir. The smoke test opens/closes all six builtin games and rejects QML/lifecycle failures. Physical audio, interactive keyrings/desktops and older distributions still require release QA.
+
+## YoungLion repositories and stores
+
+For signed APT, RPM, pacman, Alpine and private Flatpak snapshots, plus Snap, COPR, Launchpad PPA and OBS, see [YoungLion package distribution](GITHUB_RELEASES.md#younglion-package-distribution). Use the versioned snapshot URLs reported by successful distribution runs; do not replace a shared organization package index or assume that a store upload has already been accepted.

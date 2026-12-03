@@ -59,7 +59,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: linux-distribution-${{ github.event.release.tag_name || inputs.tag }}-${{ inputs.channel || 'all' }}
+  group: linux-distribution-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 jobs:
   release:
@@ -88,13 +88,19 @@ jobs:
             echo "Publication must be dispatched from main." >&2
             exit 1
           fi
-          if [[ "$PUBLISH" == true && "$EVENT" != release ]]; then
+          if [[ "$PUBLISH" == true ]]; then
             jq -e --arg actor "$GITHUB_ACTOR" '.publishers | index($actor) != null' release/authorized_publishers.json
           fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           case "$CHANNEL" in all|arch|alpine|copr|ppa|snap|obs|flatpak) ;; *) exit 2;; esac
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and (.published_at != null)'
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and (.published_at != null)' >/dev/null &&
+               sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha); then
+              break
+            fi
+            [[ "$attempt" != 5 ]] || exit 1
+            sleep "$((attempt * 5))"
+          done
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           printf 'sha=%s\nversion=%s\ntag=%s\n' "$sha" "${TAG#v}" "$TAG" >> "$GITHUB_OUTPUT"
   native:

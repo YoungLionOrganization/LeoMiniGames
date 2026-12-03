@@ -720,6 +720,7 @@ jobs:
     uses: ./.github/workflows/distribute-release.yml
     with:
       tag: ${{ needs.preflight.outputs.tag }}
+      publish: true
     secrets: inherit
 
   distribute-linux:
