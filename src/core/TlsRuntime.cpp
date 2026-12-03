@@ -33,7 +33,7 @@ int TlsRuntime::probe() {
     QNetworkAccessManager network;
     QEventLoop loop;
     QNetworkRequest request(QUrl(QStringLiteral("https://leominigames.younglion.xyz/api/v1/mods?limit=1")));
-    // Match the production catalog request instead of Qt\x27s default HTTP identity.
+    // Match the production catalog request instead of Qt's default HTTP identity.
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("LeoMiniGames/%1").arg(QCoreApplication::applicationVersion()));
@@ -46,7 +46,16 @@ int TlsRuntime::probe() {
     loop.exec();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (!encrypted || reply->error()!=QNetworkReply::NoError || status!=200) {
-        qCritical().noquote() << "FAIL: HTTPS catalog probe:" << reply->errorString() << status << diagnostic(); return 11;
+        // Keep the production HTTP 200 and certificate gate strict. Log only
+        // selected response metadata, never the response body or credentials.
+        qCritical().noquote() << "FAIL: HTTPS catalog probe:" << reply->errorString()
+                              << "HTTP" << status << "encrypted=" << encrypted
+                              << "server=" << reply->rawHeader("Server")
+                              << "cf-ray=" << reply->rawHeader("CF-Ray")
+                              << "cf-mitigated=" << reply->rawHeader("CF-Mitigated")
+                              << "content-type=" << reply->rawHeader("Content-Type")
+                              << diagnostic();
+        return 11;
     }
     qInfo().noquote() << "PASS: HTTPS catalog probe; certificate validated;" << diagnostic(); return 0;
 }
