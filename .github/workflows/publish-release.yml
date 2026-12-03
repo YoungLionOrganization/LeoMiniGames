@@ -710,3 +710,14 @@ jobs:
           PY
 
           echo "Published $TAG from immutable build $TARGET_SHA and $TRACK QtIFW update repository."
+
+  distribute:
+    name: Distribute stable release to YoungLion repositories
+    needs: [preflight, publish]
+    if: inputs.mode == 'publish' && needs.preflight.outputs.prerelease == 'false'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/distribute-release.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+    secrets: inherit
