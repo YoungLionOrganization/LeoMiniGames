@@ -23,6 +23,7 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QDebug>
+#include <QFile>
 
 int main(int argc, char **argv) {
     QTemporaryDir data; qputenv("XDG_DATA_HOME",data.path().toUtf8()); qputenv("XDG_CONFIG_HOME",data.path().toUtf8());
@@ -35,7 +36,7 @@ int main(int argc, char **argv) {
     GameLifecycle lifecycle; QQuickItem container; container.setWidth(400);container.setHeight(300);
     runtime.setServices({{"GameSave",&save},{"App",&facade}});
     QObject::connect(&runtime,&ExternalGameRuntime::loaded,&lifecycle,[&](QObject *item){lifecycle.attach(item,controller.currentGameId());lifecycle.load();lifecycle.start();});
-    QObject::connect(&controller,&AppController::gameClosing,&lifecycle,[&]{lifecycle.save();check(save.forceSave(),"coordinated save");lifecycle.close();lifecycle.unload();});
+    QObject::connect(&controller,&AppController::gameClosing,&lifecycle,[&]{check(lifecycle.checkpoint(save),"coordinated save");lifecycle.close();lifecycle.unload();});
     QObject::connect(&controller,&AppController::gameClosed,&runtime,&ExternalGameRuntime::unload);
     const QString file=QString::fromLocal8Bit(argv[1])+"/v0_7_migration.rcc";
     const auto inspection=RccPackageInspector::inspect(file,"migration_v07");check(inspection.valid,"valid fixture");check(RccPackageInspector::mount(file,inspection),"mount fixture");
@@ -96,8 +97,27 @@ int main(int argc, char **argv) {
     check(!runtime.load(&container,modernUrl,"modern_v07_fixture",false),"unload from loaded notification reports retired request");
     check(!runtime.item()&&runtime.status()=="null","loaded observer cannot leave phantom ready state");
     QObject::disconnect(closeLoaded);QCoreApplication::processEvents();RccPackageInspector::unmount(modernFile,modernInspection);
-    check(!runtime.load(&container,QUrl("qrc:/mods/runtime_required/Main.qml"),"runtime_required",false),"missing required QML property rejects root");
+    // Reproduce the actual failing QML creation path with a valid existing
+    // primary and backup. Host activation precedes loading, as in main.cpp.
+    const QString failedId=QStringLiteral("runtime_required");
+    const QUrl failedUrl(QStringLiteral("qrc:/mods/runtime_required/Main.qml"));
+    GameSave seed(&paths);seed.activate(failedId,"1.0.0",1);
+    seed.set("coins",41);check(seed.save(),"failed launch backup seed");
+    seed.set("coins",42);check(seed.save(),"failed launch primary seed");
+    const QString primaryPath=paths.saves()+"/runtime_required/autosave.lmgsave";
+    const auto bytes=[](const QString &path){QFile f(path);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray{};};
+    const QByteArray primary=bytes(primaryPath),backup=bytes(primaryPath+".bak");
+    check(!primary.isEmpty()&&!backup.isEmpty(),"failed launch fixture files exist");
+    save.activate(failedId,"1.0.0",1);
+    check(controller.openExternalSession(failedId,failedUrl,"1.0.0"),"open failing game session");
+    check(!runtime.load(&container,failedUrl,failedId,false),"missing required QML property rejects root");
     check(!runtime.item()&&runtime.status()=="error"&&!runtime.lastError().isEmpty(),"component completion errors are reported and retired");
+    check(lifecycle.checkpoint(save),"background checkpoint skips failed launch");
+    check(bytes(primaryPath)==primary&&bytes(primaryPath+".bak")==backup,"background preserves primary and backup bytes");
+    controller.closeGame();QCoreApplication::processEvents();
+    check(bytes(primaryPath)==primary&&bytes(primaryPath+".bak")==backup,"close preserves primary and backup bytes");
+    GameSave recovered(&paths);recovered.activate(failedId,"1.0.0",1);
+    check(recovered.load()&&recovered.get("coins").toInt()==42,"failed launch retains saved progress");
     runtime.unload();QCoreApplication::processEvents();
     qInfo()<<"PASS:"<<count<<"external session assertions";
 }

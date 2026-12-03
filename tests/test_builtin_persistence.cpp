@@ -29,7 +29,7 @@ template<class Game> static void session(AppPaths &paths, const QString &id) {
         lifecycle.attach(&game,id); lifecycle.load(); lifecycle.start();
         lifecycle.pause(); expected=cbor(game.snapshot());
         check(game.suspended(),"native lifecycle pauses game");
-        lifecycle.save(); check(store.forceSave(),"native lifecycle persists LMGSAVE");
+        check(lifecycle.checkpoint(store),"native lifecycle persists LMGSAVE");
         lifecycle.close(); lifecycle.unload();
     }
     GameSave reopened(&paths); reopened.activate(id,"1.1.0",1);
@@ -42,7 +42,7 @@ template<class Game> static void session(AppPaths &paths, const QString &id) {
         restored.remove("elapsedMs"); expected.remove("elapsedMs");
     }
     check(restored==expected,"native session reopens same state");
-    lifecycle.save(); check(reopened.forceSave(),"reopened state saves safely");
+    check(lifecycle.checkpoint(reopened),"reopened state saves safely");
 }
 int main(int argc,char **argv) {
     QTemporaryDir directory; qputenv("XDG_DATA_HOME",directory.path().toUtf8()); qputenv("XDG_CONFIG_HOME",directory.path().toUtf8());

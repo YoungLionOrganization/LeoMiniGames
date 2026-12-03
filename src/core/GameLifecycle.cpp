@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameLifecycle.h"
+#include "GameSave.h"
 #include <QMetaObject>
 #include <QMetaMethod>
 #include <QScopeGuard>
@@ -9,6 +10,7 @@ bool GameLifecycle::active() const { return m_object && !m_closed && !m_invoking
 void GameLifecycle::attach(QObject *gameObject, const QString &gameId) {
     ++m_generation; m_invoking.clear();
     m_object=gameObject; m_gameId=gameId; m_paused=false; m_started=false; m_closed=false;
+    m_loadCompleted=false; m_startCompleted=false;
     emit gameChanged();
 }
 bool GameLifecycle::invoke(const char *method) {
@@ -22,18 +24,24 @@ bool GameLifecycle::invoke(const char *method) {
     for(int i=0;i<meta->methodCount();++i) {
         const QMetaMethod candidate=meta->method(i);
         if(candidate.name()==name && candidate.parameterCount()==0) {
-            QMetaObject::invokeMethod(m_object,method,Qt::DirectConnection);break;
+            return QMetaObject::invokeMethod(m_object,method,Qt::DirectConnection);
         }
     }
     return true;
 }
 void GameLifecycle::load() {
     if(!active())return; const quint64 generation=m_generation;
-    if(invoke("load") && generation==m_generation && active())emit loaded();
+    if(invoke("load") && generation==m_generation && active()) {
+        m_loadCompleted=true;
+        emit loaded();
+    }
 }
 void GameLifecycle::start() {
     if(!active()||m_started)return; m_started=true; const quint64 generation=m_generation;
-    if(invoke("start") && generation==m_generation && active())emit started();
+    if(invoke("start") && generation==m_generation && active()) {
+        m_startCompleted=true;
+        emit started();
+    }
 }
 void GameLifecycle::pause() {
     if(!active()||m_paused)return; m_paused=true; const quint64 generation=m_generation;
@@ -55,6 +63,23 @@ void GameLifecycle::save() {
     if(!active())return; const quint64 generation=m_generation;
     if(invoke("save") && generation==m_generation && active())emit saveRequested();
 }
+bool GameLifecycle::readyForCheckpoint(const GameSave &gameSave) const {
+    return active() && m_loadCompleted && m_startCompleted &&
+           !m_invoking.contains("load") && !m_invoking.contains("start") &&
+           !m_gameId.isEmpty() && m_gameId==gameSave.gameId();
+}
+bool GameLifecycle::checkpoint(GameSave &gameSave) {
+    // Opening a game activates its save store before QML creation. If creation
+    // fails, no lifecycle is attached and its empty snapshot must never be
+    // committed by a host background/close event. Explicit SDK saves remain
+    // independent of this host-owned checkpoint.
+    if(!readyForCheckpoint(gameSave)) return true;
+    const quint64 generation=m_generation;
+    save();
+    // A save hook/signal may synchronously retire or replace this session.
+    if(generation!=m_generation || !readyForCheckpoint(gameSave)) return true;
+    return gameSave.forceSave();
+}
 void GameLifecycle::close() {
     if(!m_object||m_closed)return; m_closed=true; const quint64 generation=m_generation;
     if(invoke("close") && generation==m_generation)emit closed();
@@ -63,6 +88,7 @@ void GameLifecycle::unload() {
     if(!m_object&&m_gameId.isEmpty())return; const quint64 generation=m_generation;
     if(!invoke("unload")||generation!=m_generation)return;
     m_object.clear();m_gameId.clear();m_paused=false;m_started=false;m_closed=true;
+    m_loadCompleted=false;m_startCompleted=false;
     m_invoking.clear();const quint64 retired=++m_generation;
     emit unloaded();
     if(retired==m_generation)emit gameChanged();
