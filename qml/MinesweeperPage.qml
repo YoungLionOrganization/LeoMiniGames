@@ -91,8 +91,8 @@ Item {
             id: flick
             width: parent.width
             height: parent.height - y
-            contentWidth: board.width
-            contentHeight: board.height
+            contentWidth: Math.max(board.width, width)
+            contentHeight: Math.max(board.height, height)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentWidth > width || contentHeight > height
@@ -105,7 +105,7 @@ Item {
                 spacing: Constants.n("alias.game.minesweeper.cellGap")
                 width: game.columns * (flick.cellSize + spacing) - spacing
                 height: game.rows * (flick.cellSize + spacing) - spacing
-                anchors.horizontalCenter: parent.width > width ? parent.horizontalCenter : undefined
+                anchors.centerIn: parent
 
                 Repeater {
                     model: game.cells
