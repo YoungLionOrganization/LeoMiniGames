@@ -33,6 +33,10 @@ int TlsRuntime::probe() {
     QNetworkAccessManager network;
     QEventLoop loop;
     QNetworkRequest request(QUrl(QStringLiteral("https://leominigames.younglion.xyz/api/v1/mods?limit=1")));
+    // Match the production catalog request instead of Qt\x27s default HTTP identity.
+    request.setRawHeader("Accept", "application/json");
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("LeoMiniGames/%1").arg(QCoreApplication::applicationVersion()));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     QNetworkReply *reply = network.get(request);
     NetworkSafety::boundJsonReply(reply, 2*1024*1024, 30000);
