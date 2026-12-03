@@ -20,5 +20,22 @@ parts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/usr
       - -DBUILD_TESTING=OFF
-    build-packages: [g++, pkg-config, libsecret-1-dev]
-    stage-packages: [libsecret-1-0]
+    build-packages: [g++, pkg-config, libsecret-1-dev, libpulse-dev]
+    stage-packages: [libsecret-1-0, libpulse0]
+
+    override-build: |
+      # The KDE SDK exposes libpulse.so.0 but GNU ld also needs its
+      # private libpulsecommon dependency, normally in pulseaudio/.
+      sdk="/snap/kde-qt6-core24-sdk/current/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR"
+      pulse_soname="$(readelf -d "$sdk/libpulse.so.0" | sed -n 's/.*Shared library: \[\(libpulsecommon-[^]]*\.so\)\].*/\1/p')"
+      test -n "$pulse_soname"
+      pulse_lib="$(find -L "$sdk" -name "$pulse_soname" -print -quit)"
+      if [ -z "$pulse_lib" ]; then
+        pulse_lib="$(find -L "/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR" -name "$pulse_soname" -print -quit)"
+      fi
+      test -n "$pulse_lib" && test -f "$pulse_lib"
+      pulse_dir="$(dirname "$pulse_lib")"
+      echo "PulseAudio private dependency: $pulse_lib"
+      export LD_LIBRARY_PATH="$pulse_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      export LDFLAGS="${LDFLAGS:-} -Wl,-rpath-link,$pulse_dir"
+      craftctl default

@@ -247,20 +247,53 @@ jobs:
           [[ "$SNAP_NAME" =~ ^[a-z0-9][a-z0-9-]+$ ]]
           mkdir -p source/snap
           sed -e "s/VERSION_PLACEHOLDER/$VERSION/" -e "s/^name: .*/name: $SNAP_NAME/" automation/packaging/snap/snapcraft.yaml > source/snap/snapcraft.yaml
-      - uses: snapcore/action-build@v1
+      - name: Build Snap in managed LXD instance
         id: snapcraft
+        uses: snapcore/action-build@v1
+        continue-on-error: true
         with:
           path: source
-      - uses: actions/upload-artifact@v4
+      - name: Retry transient Snap SDK download failure
+        if: steps.snapcraft.outcome == 'failure'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs="$HOME/.local/state/snapcraft/log"
+          latest=$(find "$logs" -maxdepth 1 -type f -name 'snapcraft-*.log' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2- || true)
+          if [[ -z "$latest" ]] || ! grep -Eqi 'Error installing snap|failed to download|connection (reset|timed out)|temporary failure|HTTP (429|50[234])' "$latest"; then
+            echo "::error::Snap build failed; not retrying an unclassified build error."
+            exit 1
+          fi
+          # The first action already installed and initialized LXD and Snapcraft.
+          # A fresh managed instance avoids reusing the partially installed SDK.
+          sudo -u runner -E snapcraft clean
+          sleep 20
+          sudo -u runner -E snapcraft pack
+      - name: Resolve built Snap
+        id: snap
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find source -maxdepth 1 -type f -name '*.snap')
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          printf 'file=%s\n' "${files[0]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: snapcraft-diagnostics
+          path: ~/.local/state/snapcraft/log/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
         with:
           name: snap
-          path: ${{ steps.snapcraft.outputs.snap }}
+          path: ${{ steps.snap.outputs.file }}
           if-no-files-found: error
       - name: Upload Snap and request stable release
         if: github.event_name == 'release' || inputs.publish
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-          SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
+          SNAP_FILE: ${{ steps.snap.outputs.file }}
           SNAP_NAME: ${{ vars.LEOMINIGAMES_SNAP_NAME || 'leominigames' }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
