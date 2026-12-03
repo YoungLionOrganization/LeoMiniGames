@@ -252,6 +252,13 @@ jobs:
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" "${{ matrix.abi }}"
+      - name: Compare host HTTPS response after emulator failure
+        if: failure() && (matrix.abi == 'x86_64' || matrix.abi == 'x86')
+        shell: bash
+        run: |
+          mkdir -p android-smoke
+          bash tools/ci/catalog_http_diagnostic.sh > android-smoke/host-catalog-http.txt 2>&1
+          cat android-smoke/host-catalog-http.txt
       - uses: actions/upload-artifact@v7
         if: always() && (matrix.abi == 'x86_64' || matrix.abi == 'x86')
         with:
@@ -318,6 +325,13 @@ jobs:
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" universal
+      - name: Compare host HTTPS response after emulator failure
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p android-smoke
+          bash tools/ci/catalog_http_diagnostic.sh > android-smoke/host-catalog-http.txt 2>&1
+          cat android-smoke/host-catalog-http.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
