@@ -101,6 +101,76 @@ sys.stdout.buffer.write(Path(os.environ['RELEASE_FIXTURE']).read_bytes())
         self.assertIn('a non-draft release with this tag already exists', result.stderr)
 
 
+@unittest.skipUnless(sys.platform == 'linux', 'Exercises Bash build retry control flow')
+class AndroidBuildRetryTests(unittest.TestCase):
+    def run_build(self, responses, retries=None):
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            bin_dir = tmp/'bin'
+            bin_dir.mkdir()
+            build = tmp/'build'
+            build.mkdir()
+            (tmp/'responses.json').write_text(json.dumps(responses))
+            for name, body in {
+                'cmake': '''#!/usr/bin/env python3
+import json, os
+from pathlib import Path
+root = Path(os.environ['RETRY_FIXTURE'])
+count = root/'calls'
+index = int(count.read_text()) if count.exists() else 0
+count.write_text(str(index+1))
+responses = json.loads((root/'responses.json').read_text())
+code, message = responses[min(index, len(responses)-1)]
+print(message)
+raise SystemExit(code)
+''',
+                'sleep': '''#!/usr/bin/env bash
+printf '%s\\n' "$1" >> "$RETRY_FIXTURE/delays"
+''',
+            }.items():
+                path = bin_dir/name
+                path.write_text(body)
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(bin_dir)+os.pathsep+os.environ['PATH'],
+                       RETRY_FIXTURE=str(tmp), RUNNER_TEMP=str(tmp))
+            env.pop('LMG_ANDROID_BUILD_RETRIES', None)
+            if retries is not None:
+                env['LMG_ANDROID_BUILD_RETRIES'] = str(retries)
+            result = subprocess.run(['bash', str(ROOT/'tools/ci/android_build_with_retry.sh'),
+                                     str(build), 'apk'], env=env, text=True,
+                                    capture_output=True, timeout=15)
+            delays = [int(s) for s in (tmp/'delays').read_text().splitlines()] if (tmp/'delays').exists() else []
+            count = int((tmp/'calls').read_text()) if (tmp/'calls').exists() else 0
+            return result, count, delays
+
+    def test_rate_limit_recovers_after_three_failures(self):
+        denial = (14, 'Received status code 429 from server: Too Many Requests')
+        result, count, delays = self.run_build([denial]*3+[(0, 'success')])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(count, 4)
+        for delay, base in zip(delays, (30, 60, 120)):
+            self.assertTrue(base <= delay <= base+15, delays)
+        self.assertEqual(len(delays), 3)
+
+    def test_rate_limit_exhaustion_stays_failed(self):
+        result, count, delays = self.run_build([(14, 'HTTP 429 Too Many Requests')])
+        self.assertEqual(result.returncode, 14)
+        self.assertEqual(count, 5)
+        self.assertEqual(len(delays), 4)
+
+    def test_real_compile_failure_is_not_retried(self):
+        result, count, delays = self.run_build([(2, 'error: invalid C++ source')])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(count, 1)
+        self.assertEqual(delays, [])
+
+    def test_explicit_retry_budget_is_respected(self):
+        result, count, delays = self.run_build([(14, 'HTTP 429 Too Many Requests')], 1)
+        self.assertEqual(result.returncode, 14)
+        self.assertEqual(count, 1)
+        self.assertEqual(delays, [])
+
+
 class EmulatorWrapperTests(unittest.TestCase):
     def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:

@@ -365,6 +365,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - qt_arch: android_arm64_v8a
@@ -438,6 +439,18 @@ jobs:
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
             "${sign_args[@]}"
+      - name: Cache Android Gradle distributions and dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            build-android/.lmg-gradle-home/wrapper/dists
+            build-android/.lmg-gradle-home/caches/modules-2/files-2.1
+            build-android/.lmg-gradle-home/caches/modules-2/metadata-*
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.lck
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.part
+          key: android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-${{ hashFiles('CMakeLists.txt', 'android/**', 'tools/ci/preserve_android_native_alignment.gradle') }}
+          restore-keys: |
+            android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-
       - name: Package APK + AAB
         env:
           LMG_ANDROID_ABI: ${{ matrix.abi }}
@@ -531,6 +544,18 @@ jobs:
             -DQT_ANDROID_BUILD_ALL_ABIS=TRUE \
             -DQT_ANDROID_ABIS="arm64-v8a;armeabi-v7a;x86_64;x86" \
             "${sign_args[@]}"
+      - name: Cache Android Gradle distributions and dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            build-android/.lmg-gradle-home/wrapper/dists
+            build-android/.lmg-gradle-home/caches/modules-2/files-2.1
+            build-android/.lmg-gradle-home/caches/modules-2/metadata-*
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.lck
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.part
+          key: android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-${{ hashFiles('CMakeLists.txt', 'android/**', 'tools/ci/preserve_android_native_alignment.gradle') }}
+          restore-keys: |
+            android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-
       - name: Package universal APK + AAB
         env:
           LMG_ANDROID_ABI: universal
