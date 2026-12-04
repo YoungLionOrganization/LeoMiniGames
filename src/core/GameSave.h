@@ -80,6 +80,8 @@ private:
     int m_loadedSchemaVersion = 1;
     QVariantMap m_payload;
     bool m_dirty = false;
+    // Scope-bound across reentrant migration callbacks, including session changes.
+    int m_pendingMigrations = 0;
     QSet<QString> m_blockedSlots;
     QSet<QString> m_recoveredSlots;
     QString m_lastError;

@@ -62,6 +62,68 @@ int main(int argc, char **argv) {
     check(future.save("other"), "same state in second slot");
     check(future.save("autosave"), "unchanged slot save");
     check(future.currentSlot()=="autosave" && future.loadedSchemaVersion()==2, "unchanged save selects requested slot");
+    // Independent slot protection: a failed optional load must not disable
+    // automatic checkpoints of a previously verified snapshot.
+    GameSave independent(&paths); independent.activate("independent_slots","1.0.0",1);
+    independent.set("coins",7);check(independent.save(),"independent autosave seed");
+    independent.set("coins",8);check(independent.save("manual"),"independent manual seed");
+    independent.set("coins",9);check(independent.save("manual"),"independent manual backup seed");
+    const QString independentPath=paths.saves()+"/independent_slots/autosave.lmgsave";
+    const QString manualPath=paths.saves()+"/independent_slots/manual.lmgsave";
+    for (const QString &path : {manualPath, manualPath+".bak"}) {
+        QFile broken(path);check(broken.open(QIODevice::WriteOnly),"corrupt optional slot");
+        check(broken.write("damaged")==7,"write corrupt optional slot");
+    }
+    const QByteArray manualPrimary=bytes(manualPath),manualBackup=bytes(manualPath+".bak");
+    const QByteArray autoBefore=bytes(independentPath);
+    GameSave active(&paths);active.activate("independent_slots","1.0.0",1);
+    check(active.load(),"verify active autosave");
+    active.set("coins",10);
+    check(!active.load("manual"),"optional manual load fails");
+    check(active.currentSlot()=="autosave"&&active.get("coins").toInt()==10,"failed optional load retains active snapshot");
+    check(!active.forceSave("manual")&&!active.save("manual"),"protected target rejects automatic and explicit writes");
+    check(active.autosave(),"dirty verified snapshot can autosave despite unrelated protected slot");
+    check(bytes(independentPath)!=autoBefore,"healthy autosave actually committed");
+    active.set("coins",11);check(active.forceSave(),"host force save continues after optional slot failure");
+    check(bytes(manualPath)==manualPrimary&&bytes(manualPath+".bak")==manualBackup,"protected primary and backup remain byte-identical");
+    GameSave independentReader(&paths);independentReader.activate("independent_slots","1.0.0",1);
+    check(independentReader.load()&&independentReader.get("coins").toInt()==11,"verified progress survives restart");
+    const QByteArray verifiedPrimary=bytes(independentPath),verifiedBackup=bytes(independentPath+".bak");
+    GameSave unknown(&paths);unknown.activate("independent_slots","1.0.0",1);
+    check(unknown.createSlot("empty"),"createSlot does not establish active provenance");
+    check(!unknown.load("manual"),"failed first load has unknown provenance");
+    unknown.set("coins",0);
+    check(!unknown.autosave()&&!unknown.forceSave(),"unknown snapshot cannot overwrite healthy autosave");
+    check(bytes(independentPath)==verifiedPrimary&&bytes(independentPath+".bak")==verifiedBackup,"unknown snapshot leaves healthy files intact");
+    check(unknown.load(),"successful load establishes provenance");
+    unknown.set("coins",12);check(unknown.forceSave(),"verified state can checkpoint after successful load");
+    unknown.protectSlot("autosave","application payload rejected");
+    unknown.set("coins",0);
+    check(!unknown.autosave()&&!unknown.forceSave("other"),"protected active snapshot cannot contaminate another slot");
+    check(!unknown.hasStoredSlot("other"),"protected snapshot did not create another slot");
+    // Even a previously verified snapshot cannot auto-save to an unrelated
+    // slot from inside a migration callback (including backup restoration).
+    GameSave migrationSeed(&paths);migrationSeed.activate("slot_migration","1.0.0",1);
+    migrationSeed.set("coins",20);check(migrationSeed.save("old"),"manual migration seed");
+    migrationSeed.set("coins",21);check(migrationSeed.save("old"),"manual migration backup seed");
+    GameSave during(&paths);during.activate("slot_migration","2.0.0",2);during.setEngine(&engine);
+    during.set("coins",30);check(during.save(),"known-good migration-session autosave");
+    const QString duringPath=paths.saves()+"/slot_migration/autosave.lmgsave";
+    const QByteArray duringBefore=bytes(duringPath);
+    SaveSessionProbe migrationProbe;
+    engine.globalObject().setProperty("SlotMigrationProbe",engine.newQObject(&migrationProbe));
+    int blockedCallbacks=0;
+    migrationProbe.onSwitch=[&]{
+        during.set("coins",31);
+        check(!during.forceSave()&&!during.autosave(),"automatic writes blocked during migration");
+        check(bytes(duringPath)==duringBefore,"migration callback preserves verified disk snapshot");
+        ++blockedCallbacks;
+    };
+    check(during.registerMigration(1,2,engine.evaluate("(function(data){SlotMigrationProbe.switchSession();return data;})")),"cross-slot migration registered");
+    check(during.load("old"),"cross-slot migration completes");
+    check(during.restoreBackup("old"),"cross-slot backup migration completes");
+    check(blockedCallbacks==2,"both migration paths exercised");
+    check(during.forceSave(),"automatic checkpoint resumes after successful migration");
     GameSave recoveryWriter(&paths); recoveryWriter.activate("recovery_game", "1.0.0", 1);
     recoveryWriter.set("coins", 7); check(recoveryWriter.save(), "recovery backup seed");
     recoveryWriter.set("coins", 8); check(recoveryWriter.save(), "recovery primary seed");

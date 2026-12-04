@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QJSEngine>
 #include <limits>
 
@@ -218,6 +219,7 @@ bool GameSave::save(const QString &slot)
 
 bool GameSave::applyMigrations(QVariantMap &payload, int &version)
 {
+    const QScopedValueRollback<int> pending(m_pendingMigrations, m_pendingMigrations + 1);
     const quint64 generation = m_generation;
     const int targetVersion = m_schemaVersion;
     while (version < targetVersion) {
@@ -329,9 +331,29 @@ bool GameSave::deleteSlot(const QString &slot)
     return generation == m_generation;
 }
 QStringList GameSave::listSlots() const { QStringList out; const QString dirPath=gameDir(); if(dirPath.isEmpty())return out; QDir dir(dirPath); const auto files = dir.entryList({QStringLiteral("*.lmgsave")}, QDir::Files, QDir::Name); for (const QString &f : files) out << f.left(f.size() - 8); return out; }
-bool GameSave::autosave() { if (m_gameId.isEmpty() || !m_dirty) return true; return save(QStringLiteral("autosave")); }
+bool GameSave::autosave() { if (m_gameId.isEmpty() || !m_dirty) return true; return forceSave(); }
 bool GameSave::forceSave() { return forceSave(QStringLiteral("autosave")); }
-bool GameSave::forceSave(const QString &slot) { if (m_gameId.isEmpty()) return true; if (!m_blockedSlots.isEmpty()) return false; return save(slot); }
+bool GameSave::forceSave(const QString &slot)
+{
+    if (m_gameId.isEmpty()) return true;
+    // A migration runs user code synchronously. No automatic checkpoint may
+    // commit the pre-migration snapshot while that operation is still pending.
+    if (m_pendingMigrations > 0) return false;
+    if (m_blockedSlots.contains(slot)) {
+        setError(tr("Save slot could not be loaded; preserving existing data."));
+        return false;
+    }
+    // currentSlot is the provenance of the snapshot: only a successful load,
+    // restore or explicit commit selects it. A failed load leaves it unchanged.
+    // An unrelated protected slot must not disable a known-good active state.
+    // With unknown or protected provenance, keep the conservative global gate.
+    if (!m_blockedSlots.isEmpty() &&
+        (m_currentSlot.isEmpty() || m_blockedSlots.contains(m_currentSlot))) {
+        setError(tr("Active save state is not verified; preserving existing data."));
+        return false;
+    }
+    return save(slot);
+}
 
 bool GameSave::restoreBackup(const QString &slot)
 {
