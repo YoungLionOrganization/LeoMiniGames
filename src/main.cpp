@@ -26,6 +26,7 @@
 #include "core/Achievements.h"
 #include "core/AppController.h"
 #include "core/AppPaths.h"
+#include "core/StorageLock.h"
 #include "core/AudioManager.h"
 #include "core/BackNavigation.h"
 #include "core/GameAudio.h"
@@ -118,6 +119,12 @@ int main(int argc, char *argv[])
 
     AppPaths paths(smokeTest ? smokeDirectory->path() + QStringLiteral("/data") : QString{},
                    smokeTest ? smokeDirectory->path() + QStringLiteral("/cache") : QString{});
+    // Hold the lock until every storage-owning service has been destroyed.
+    StorageLock storageLock(paths.appData());
+    if (!storageLock.acquire()) {
+        qCritical().noquote() << QObject::tr("LeoMiniGames cannot acquire exclusive storage access. Close the other instance or check data-directory permissions.") << storageLock.error();
+        return 9;
+    }
     QString smokeModId;
     if (smokeTest && !qEnvironmentVariableIsEmpty("LMG_SMOKE_MOD_RCC")) {
         QString error;
