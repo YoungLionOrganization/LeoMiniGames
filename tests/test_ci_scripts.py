@@ -101,8 +101,78 @@ sys.stdout.buffer.write(Path(os.environ['RELEASE_FIXTURE']).read_bytes())
         self.assertIn('a non-draft release with this tag already exists', result.stderr)
 
 
+@unittest.skipUnless(sys.platform == 'linux', 'Exercises Bash build retry control flow')
+class AndroidBuildRetryTests(unittest.TestCase):
+    def run_build(self, responses, retries=None):
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            bin_dir = tmp/'bin'
+            bin_dir.mkdir()
+            build = tmp/'build'
+            build.mkdir()
+            (tmp/'responses.json').write_text(json.dumps(responses))
+            for name, body in {
+                'cmake': '''#!/usr/bin/env python3
+import json, os
+from pathlib import Path
+root = Path(os.environ['RETRY_FIXTURE'])
+count = root/'calls'
+index = int(count.read_text()) if count.exists() else 0
+count.write_text(str(index+1))
+responses = json.loads((root/'responses.json').read_text())
+code, message = responses[min(index, len(responses)-1)]
+print(message)
+raise SystemExit(code)
+''',
+                'sleep': '''#!/usr/bin/env bash
+printf '%s\\n' "$1" >> "$RETRY_FIXTURE/delays"
+''',
+            }.items():
+                path = bin_dir/name
+                path.write_text(body)
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(bin_dir)+os.pathsep+os.environ['PATH'],
+                       RETRY_FIXTURE=str(tmp), RUNNER_TEMP=str(tmp))
+            env.pop('LMG_ANDROID_BUILD_RETRIES', None)
+            if retries is not None:
+                env['LMG_ANDROID_BUILD_RETRIES'] = str(retries)
+            result = subprocess.run(['bash', str(ROOT/'tools/ci/android_build_with_retry.sh'),
+                                     str(build), 'apk'], env=env, text=True,
+                                    capture_output=True, timeout=15)
+            delays = [int(s) for s in (tmp/'delays').read_text().splitlines()] if (tmp/'delays').exists() else []
+            count = int((tmp/'calls').read_text()) if (tmp/'calls').exists() else 0
+            return result, count, delays
+
+    def test_rate_limit_recovers_after_three_failures(self):
+        denial = (14, 'Received status code 429 from server: Too Many Requests')
+        result, count, delays = self.run_build([denial]*3+[(0, 'success')])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(count, 4)
+        for delay, base in zip(delays, (30, 60, 120)):
+            self.assertTrue(base <= delay <= base+15, delays)
+        self.assertEqual(len(delays), 3)
+
+    def test_rate_limit_exhaustion_stays_failed(self):
+        result, count, delays = self.run_build([(14, 'HTTP 429 Too Many Requests')])
+        self.assertEqual(result.returncode, 14)
+        self.assertEqual(count, 5)
+        self.assertEqual(len(delays), 4)
+
+    def test_real_compile_failure_is_not_retried(self):
+        result, count, delays = self.run_build([(2, 'error: invalid C++ source')])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(count, 1)
+        self.assertEqual(delays, [])
+
+    def test_explicit_retry_budget_is_respected(self):
+        result, count, delays = self.run_build([(14, 'HTTP 429 Too Many Requests')], 1)
+        self.assertEqual(result.returncode, 14)
+        self.assertEqual(count, 1)
+        self.assertEqual(delays, [])
+
+
 class EmulatorWrapperTests(unittest.TestCase):
-    def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False):
+    def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             bin_dir = tmp/'bin'
@@ -152,7 +222,7 @@ elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
 elif 'logcat -d' in args:
-    print('PASS: HTTPS catalog probe; certificate validated; HTTP 200')
+    print(os.environ['TEST_PROBE_LOG'])
 ''')
             apk = tmp/'fixture.apk'
             if not missing: apk.write_bytes(b'control flow fixture only')
@@ -162,7 +232,9 @@ elif 'logcat -d' in args:
                        TEST_STUBBORN='1' if stubborn else '0',
                        LMG_AVDMANAGER=str(bin_dir/'avdmanager'),
                        TEST_AVD_FAILURE='1' if avd_failure else '0',
-                       TEST_EMPTY_AVD='1' if empty_avd else '0')
+                       TEST_EMPTY_AVD='1' if empty_avd else '0',
+                       LMG_ANDROID_CATALOG_POLICY=catalog_policy,
+                       TEST_PROBE_LOG=probe_log)
             for key in ('LD_LIBRARY_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH',
                         'QML2_IMPORT_PATH','QML_IMPORT_PATH','QT_QPA_PLATFORM','QT_QPA_PLATFORMTHEME'):
                 env[key] = '/fixture/android/qt'
@@ -181,6 +253,26 @@ elif 'logcat -d' in args:
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
                 self.assertIn('-no-snapshot', args)
+
+    def test_known_verified_catalog_denial_is_pr_only_and_reported(self):
+        denial = 'FAIL: HTTPS catalog probe: server replied with status code 403 HTTP 403 encrypted= true server= LiteSpeed content-type= text/html'
+        result, _, _ = self.run_wrapper(catalog_policy='pr', probe_log=denial)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Catalog availability NOT validated', result.stdout)
+        self.assertNotIn('completed a certificate-validated HTTPS catalog request', result.stdout)
+        result, _, _ = self.run_wrapper(probe_log=denial)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_pr_cannot_ignore_tls_or_other_http_failures(self):
+        for log in (
+            'FAIL: TLS backend unavailable',
+            'FAIL: HTTPS catalog probe: denied HTTP 403 encrypted= false server= LiteSpeed',
+            'FAIL: HTTPS catalog probe: denied HTTP 403 encrypted= true server= Other',
+            'FAIL: HTTPS catalog probe: outage HTTP 503 encrypted= true server= LiteSpeed',
+        ):
+            with self.subTest(log=log):
+                result, _, _ = self.run_wrapper(catalog_policy='pr', probe_log=log)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
 
     def test_dead_emulator_reports_startup_error_without_boot_timeout(self):
         result, _, _ = self.run_wrapper(failure=True)

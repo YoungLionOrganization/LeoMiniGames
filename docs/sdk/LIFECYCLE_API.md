@@ -14,7 +14,7 @@ The host attaches the external root Item and invokes optional zero-argument root
 | close | closed | Once during coordinated close. |
 | unload | unloaded | Release game resources; host clears root/engine. |
 
-Typical startup is create → Component.onCompleted → load → start. Background is pause → background → save → forceSave; foreground is foreground → resume. Close is save → forceSave → close → unload → host engine/resource retirement. Multiple OS state notifications can emit background/save more than once, so make hooks idempotent. Pause/resume/start/close are guarded by the host.
+Typical startup is create → Component.onCompleted → load → start. After successful load and start, background is pause → background → save → forceSave; foreground is foreground → resume. Close is save → forceSave → close → unload → host engine/resource retirement. The host skips automatic save hooks and commits if creation or initialization did not complete, or if the lifecycle no longer owns the active save session. Failed launches preserve existing primary and backup files and do not create a new autosave. Explicit SDK save calls retain their existing semantics. Multiple OS state notifications can emit background/save more than once, so make hooks idempotent. Pause/resume/start/close are guarded by the host.
 
 ```qml
 property bool sessionPaused: false

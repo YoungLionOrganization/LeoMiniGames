@@ -49,7 +49,7 @@ require('src/core/ExternalGameRuntime.cpp',['new QQmlEngine','RestrictedNamFacto
 require('src/core/RccPackageInspector.cpp',['Legacy RCC tries to expose resources outside its own /mods/<id> namespace.','Legacy RCC is ambiguous: multiple package namespaces contain manifest.json.','result.mountRoot = QStringLiteral("/mods/%1")'])
 require('src/core/GameRuntime.cpp',['legacy 0.5/0.6','save.atomic','legacy_rcc_mount'])
 main=text('src/main.cpp')
-for token in ['externalServices.insert(QStringLiteral("App")','legacySettings.activate(id)','legacyAudio.activate(id)','gameAudio.activate(id, external || developerRcc)','gameSave.forceSave()']:
+for token in ['externalServices.insert(QStringLiteral("App")','legacySettings.activate(id)','legacyAudio.activate(id)','gameAudio.activate(id, external || developerRcc)','lifecycle.checkpoint(gameSave)']:
     if token not in main: err(f'src/main.cpp missing compatibility/lifecycle token: {token}')
 else:
     if all(t in main for t in ['externalServices.insert(QStringLiteral("App")','legacySettings.activate(id)','gameAudio.activate(id, external || developerRcc)']): ok('external compatibility facades activated per game')

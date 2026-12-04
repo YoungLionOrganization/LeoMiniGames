@@ -3,7 +3,7 @@ set -euo pipefail
 
 BUILD_DIR="${1:?usage: android_build_with_retry.sh <build-dir> <target>}"
 TARGET="${2:?usage: android_build_with_retry.sh <build-dir> <target>}"
-MAX_ATTEMPTS="${LMG_ANDROID_BUILD_RETRIES:-3}"
+MAX_ATTEMPTS="${LMG_ANDROID_BUILD_RETRIES:-5}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 [[ -d "$BUILD_DIR" ]] || { echo "Android build directory not found: $BUILD_DIR" >&2; exit 2; }
 BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
@@ -15,14 +15,18 @@ mkdir -p "$GRADLE_USER_HOME/init.d"
 cp "$ROOT/tools/ci/preserve_android_native_alignment.gradle" \
    "$GRADLE_USER_HOME/init.d/preserve_android_native_alignment.gradle"
 
-if ! [[ "$MAX_ATTEMPTS" =~ ^[1-9][0-9]*$ ]]; then
+if ! [[ "$MAX_ATTEMPTS" =~ ^[1-9][0-9]?$ ]] || (( MAX_ATTEMPTS > 10 )); then
   echo "Invalid LMG_ANDROID_BUILD_RETRIES: $MAX_ATTEMPTS" >&2
   exit 64
 fi
 
+is_rate_limited() {
+  grep -Eqi 'status code 429|HTTP response code: 429|HTTP/[0-9.]+ 429|429 Too Many Requests' "$1"
+}
+
 is_transient_gradle_failure() {
   local log="$1"
-  grep -Eqi \
+  is_rate_limited "$log" || grep -Eqi \
     'gradle-distributions|services\.gradle\.org/distributions|github\.com/gradle/gradle-distributions|Server returned HTTP response code: 5[0-9]{2}|HTTP/[0-9.]+ 5[0-9]{2}|Read timed out|Connection reset|Connection refused|Temporary failure|Could not GET|Could not HEAD|Remote host terminated the handshake' \
     "$log"
 }
@@ -55,7 +59,16 @@ while (( attempt <= MAX_ATTEMPTS )); do
 
   echo "Transient Gradle/network failure detected; cleaning partial wrapper downloads before retry." >&2
   cleanup_partial_gradle_downloads
-  sleep $((attempt * 10))
+  if is_rate_limited "$log"; then
+    # Exponential cooldown plus jitter avoids synchronized retries across ABIs.
+    delay=$((30 * (2 ** (attempt - 1))))
+    if (( delay > 240 )); then delay=240; fi
+    delay=$((delay + RANDOM % 16))
+    echo "HTTP 429: cooling down for ${delay}s before retry." >&2
+  else
+    delay=$((attempt * 10))
+  fi
+  sleep "$delay"
   ((attempt += 1))
 done
 

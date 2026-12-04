@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "core/GameLifecycle.h"
 #include "core/AppController.h"
+#include "core/GameSave.h"
+#include "core/AppPaths.h"
+#include <QTemporaryDir>
+#include <QFile>
 #include <QCoreApplication>
 #include <QDebug>
 #include <functional>
@@ -8,7 +12,9 @@
 class LifecycleProbe final : public QObject {
     Q_OBJECT
 public:
-    std::function<void()> onStart, onUnload, onPause, onResume;
+    std::function<void()> onLoad, onStart, onUnload, onPause, onResume, onSave;
+    Q_INVOKABLE void load() { if(onLoad)onLoad(); }
+    Q_INVOKABLE void save() { if(onSave)onSave(); }
     Q_INVOKABLE void start() { if(onStart)onStart(); }
     Q_INVOKABLE void unload() { if(onUnload)onUnload(); }
     Q_INVOKABLE void pause() { if(onPause)onPause(); }
@@ -63,6 +69,40 @@ int main(int argc,char **argv) {
         QObject::connect(&controller,&AppController::currentGameChanged,&app,[&]{if(controller.currentGameId()=="first")controller.openExternalSession("second",QUrl("qrc:/mods/second/Main.qml"),"1.0.0");});
         check(!controller.openExternalSession("first",QUrl("qrc:/mods/first/Main.qml"),"1.0.0"),"replaced open reports failure");
         check(opens==1&&controller.currentGameId()=="second","replacement opens once without stale old notifications");
+    }
+    {
+        QTemporaryDir data; check(data.isValid(),"isolated save directory");
+        AppPaths paths(data.path()+"/data",data.path()+"/cache");
+        GameSave store(&paths); GameLifecycle lifecycle; LifecycleProbe game;
+        store.activate("checkpoint","1.0.0",1);
+        store.set("coins",10); check(store.save(),"seed backup");
+        store.set("coins",20); check(store.save(),"seed primary");
+        const QString path=paths.saves()+"/checkpoint/autosave.lmgsave";
+        const auto bytes=[](const QString &name){QFile f(name);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray{};};
+        const QByteArray primary=bytes(path), backup=bytes(path+".bak");
+        store.activate(QString{},QString{},1);store.activate("checkpoint","1.0.0",1);
+        int saves=0;game.onSave=[&]{++saves;store.set("coins",99);};
+        check(lifecycle.checkpoint(store),"unattached session skips checkpoint");
+        lifecycle.attach(&game,"checkpoint");
+        check(lifecycle.checkpoint(store),"attached but not loaded skips checkpoint");
+        game.onLoad=[&]{check(lifecycle.checkpoint(store),"checkpoint inside load skips");};
+        lifecycle.load();check(lifecycle.checkpoint(store),"loaded but not started skips checkpoint");
+        game.onStart=[&]{check(lifecycle.checkpoint(store),"checkpoint inside start skips");};
+        lifecycle.start();
+        check(saves==0&&bytes(path)==primary&&bytes(path+".bak")==backup,"incomplete startup never calls save hook or changes disk");
+        check(lifecycle.checkpoint(store)&&saves==1,"initialized session checkpoints normally");
+        GameSave reader(&paths);reader.activate("checkpoint","1.0.0",1);
+        check(reader.load()&&reader.get("coins").toInt()==99,"normal checkpoint persists payload");
+        lifecycle.close();lifecycle.unload();
+        const QByteArray afterClose=bytes(path);
+        check(lifecycle.checkpoint(store)&&bytes(path)==afterClose&&saves==1,"retired session cannot checkpoint");
+        store.activate("first_run","1.0.0",1);lifecycle.attach(&game,"first_run");
+        check(lifecycle.checkpoint(store)&&!store.hasStoredSlot("autosave"),"failed first launch creates no autosave");
+        game.onLoad=nullptr;game.onStart=nullptr;
+        lifecycle.load();lifecycle.start();
+        check(lifecycle.checkpoint(store)&&store.hasStoredSlot("autosave"),"successful first launch creates autosave");
+        game.onSave=[&]{lifecycle.unload();store.activate("replacement","1.0.0",1);};
+        check(lifecycle.checkpoint(store)&&!store.hasStoredSlot("autosave"),"retired checkpoint cannot write replacement session");
     }
     qInfo()<<checks<<"lifecycle assertions,"<<failures<<"failures";return failures?1:0;
 }

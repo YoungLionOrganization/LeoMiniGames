@@ -252,8 +252,7 @@ int main(int argc, char *argv[])
     QObject::connect(&lifecycle, &GameLifecycle::closed, &gameStats, &GameStats::endSession);
     QObject::connect(&controller, &AppController::gameClosing, &app, [&] {
         gameInput.setFocusRoot(nullptr);
-        lifecycle.save();
-        gameSave.forceSave();
+        lifecycle.checkpoint(gameSave);
         lifecycle.close();
         lifecycle.unload();
         audio.releasePrefix(QStringLiteral("qrc:/mods/%1/").arg(controller.currentGameId()));
@@ -282,8 +281,7 @@ int main(int argc, char *argv[])
             gameInput.reset();
             lifecycle.pause();
             lifecycle.background();
-            lifecycle.save();
-            gameSave.forceSave();
+            lifecycle.checkpoint(gameSave);
             gameAudio.pauseAll();
         } else if (state == Qt::ApplicationActive) {
             lifecycle.foreground();

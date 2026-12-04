@@ -188,6 +188,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - qt_arch: android_arm64_v8a
@@ -237,6 +238,18 @@ jobs:
             -DANDROID_ABI="${{ matrix.abi }}" \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
+      - name: Cache Android Gradle distributions and dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            build-android/.lmg-gradle-home/wrapper/dists
+            build-android/.lmg-gradle-home/caches/modules-2/files-2.1
+            build-android/.lmg-gradle-home/caches/modules-2/metadata-*
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.lck
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.part
+          key: android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-${{ hashFiles('CMakeLists.txt', 'android/**', 'tools/ci/preserve_android_native_alignment.gradle') }}
+          restore-keys: |
+            android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-
       - name: Build Android APK (retry transient Gradle download failures)
         run: bash tools/ci/android_build_with_retry.sh build-android apk
       - name: Verify packaged Android ELF alignment
@@ -248,12 +261,14 @@ jobs:
       - name: Launch Intel APK on emulator
         if: matrix.abi == 'x86_64' || matrix.abi == 'x86'
         shell: bash
+        env:
+          LMG_ANDROID_CATALOG_POLICY: ${{ github.event_name == 'pull_request' && 'pr' || 'strict' }}
         run: |
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" "${{ matrix.abi }}"
-      - name: Compare host HTTPS response after emulator failure
-        if: failure() && (matrix.abi == 'x86_64' || matrix.abi == 'x86')
+      - name: Compare host HTTPS response after emulator failure or catalog denial
+        if: always() && (matrix.abi == 'x86_64' || matrix.abi == 'x86') && (failure() || hashFiles('android-smoke/catalog-blocked.txt') != '')
         shell: bash
         run: |
           mkdir -p android-smoke
@@ -312,6 +327,18 @@ jobs:
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
             -DQT_ANDROID_BUILD_ALL_ABIS=TRUE \
             -DQT_ANDROID_ABIS="arm64-v8a;armeabi-v7a;x86_64;x86"
+      - name: Cache Android Gradle distributions and dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            build-android/.lmg-gradle-home/wrapper/dists
+            build-android/.lmg-gradle-home/caches/modules-2/files-2.1
+            build-android/.lmg-gradle-home/caches/modules-2/metadata-*
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.lck
+            !build-android/.lmg-gradle-home/wrapper/dists/**/*.part
+          key: android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-${{ hashFiles('CMakeLists.txt', 'android/**', 'tools/ci/preserve_android_native_alignment.gradle') }}
+          restore-keys: |
+            android-gradle-v1-${{ runner.os }}-qt${{ env.QT_CI_VERSION }}-jdk17-${{ env.ANDROID_PLATFORM }}-
       - name: Build Android APK (retry transient Gradle download failures)
         run: bash tools/ci/android_build_with_retry.sh build-android apk
       - name: Verify packaged Android ELF alignment
@@ -321,12 +348,14 @@ jobs:
           test -n "$apk"
           python3 tools/validate_android_package.py "$apk" --abis arm64-v8a,armeabi-v7a,x86_64,x86
       - name: Launch universal APK on emulator
+        env:
+          LMG_ANDROID_CATALOG_POLICY: ${{ github.event_name == 'pull_request' && 'pr' || 'strict' }}
         run: |
           apk="$(find build-android/android-build -type f -name '*.apk' -print -quit)"
           bash tools/ci/sign_android_smoke_apk.sh "$apk" "$RUNNER_TEMP/smoke.apk"
           bash tools/ci/run_android_emulator_smoke.sh "$RUNNER_TEMP/smoke.apk" universal
-      - name: Compare host HTTPS response after emulator failure
-        if: failure()
+      - name: Compare host HTTPS response after emulator failure or catalog denial
+        if: always() && (failure() || hashFiles('android-smoke/catalog-blocked.txt') != '')
         shell: bash
         run: |
           mkdir -p android-smoke

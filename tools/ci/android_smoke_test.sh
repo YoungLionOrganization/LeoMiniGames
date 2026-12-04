@@ -3,7 +3,13 @@ set -euo pipefail
 APK="${1:?usage: android_smoke_test.sh APK [output-directory]}"
 OUT="${2:-android-smoke}"
 APP_ID=xyz.younglion.leominigames
+CATALOG_POLICY="${LMG_ANDROID_CATALOG_POLICY:-strict}"
+case "$CATALOG_POLICY" in
+  strict|pr) ;;
+  *) echo "Unknown Android catalog policy: $CATALOG_POLICY" >&2; exit 1;;
+esac
 mkdir -p "$OUT"
+rm -f "$OUT/catalog-blocked.txt"
 adb wait-for-device
 adb shell getprop ro.product.cpu.abilist > "$OUT/device-abis.txt"
 adb shell getprop ro.build.version.sdk > "$OUT/device-api.txt"
@@ -30,6 +36,22 @@ for attempt in $(seq 1 40); do
     exit 0
   fi
   if grep -Eq 'FAIL: TLS backend unavailable|FAIL: HTTPS catalog probe' "$OUT/tls-logcat.txt"; then
+    # PR-only isolation of the known production-origin denial (#17). The actual
+    # Qt backend must have completed a verified TLS handshake. Never allow a
+    # missing backend, unencrypted reply, another HTTP status or a timeout.
+    # Push, manual and release workflows retain the strict HTTP 200 gate.
+    if [[ "$CATALOG_POLICY" == pr ]] &&
+       ! grep -Fq 'FAIL: TLS backend unavailable' "$OUT/tls-logcat.txt" &&
+       grep -E 'FAIL: HTTPS catalog probe: .* HTTP 403 encrypted= true server= LiteSpeed( |$)' "$OUT/tls-logcat.txt" > "$OUT/catalog-blocked.tmp"; then
+      mv "$OUT/catalog-blocked.tmp" "$OUT/catalog-blocked.txt"
+      cat "$OUT/catalog-blocked.txt"
+      echo '::warning title=Live catalog blocked (#17)::Verified Android TLS; LiteSpeed returned HTTP 403. Catalog availability NOT validated.'
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        printf '%s\n' '### Android live catalog: blocked (HTTP 403)' 'APK startup and certificate-validated TLS passed; production catalog availability was not validated. See issue #17 and the uploaded logs.' >> "$GITHUB_STEP_SUMMARY"
+      fi
+      exit 0
+    fi
+    rm -f "$OUT/catalog-blocked.tmp"
     cat "$OUT/tls-logcat.txt"
     exit 1
   fi
