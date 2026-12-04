@@ -65,7 +65,7 @@ DeveloperManager::DeveloperManager(AppPaths *paths, GameRegistry *games, PluginD
     if (m_useCredentialStore) QTimer::singleShot(0, this, &DeveloperManager::restoreSavedKey);
 }
 
-DeveloperManager::~DeveloperManager(){clearImported();}
+DeveloperManager::~DeveloperManager(){m_packageCloseGuard={};clearImported();}
 QVariantList DeveloperManager::deviceProfiles() const{return {QVariantMap{{"name","Current window"},{"width",0},{"height",0},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Small Android Phone"},{"width",360},{"height",640},{"safeTop",24},{"safeBottom",24}},QVariantMap{{"name","Large Android Phone"},{"width",412},{"height",915},{"safeTop",32},{"safeBottom",24}},QVariantMap{{"name","Tablet"},{"width",800},{"height",1280},{"safeTop",24},{"safeBottom",24}},QVariantMap{{"name","Desktop 1366x768"},{"width",1366},{"height",768},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Desktop 1920x1080"},{"width",1920},{"height",1080},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Ultrawide"},{"width",2560},{"height",1080},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Landscape mobile"},{"width",915},{"height",412},{"safeTop",0},{"safeBottom",16}}};}
 
 QString DeveloperManager::profileName() const { const QVariantList p=deviceProfiles(); return m_selectedProfile>=0&&m_selectedProfile<p.size()?p.at(m_selectedProfile).toMap().value(QStringLiteral("name")).toString():QStringLiteral("Current window"); }
@@ -199,7 +199,7 @@ QString DeveloperManager::sha256File(const QString&p){QFile f(p);if(!f.open(QIOD
 bool DeveloperManager::importRcc(const QUrl &sourceFile)
 {
     if(!m_authenticated){setError(QStringLiteral("Authenticate a developer account before importing local RCC packages."));return false;}if(!sourceFile.isLocalFile()){setError(QStringLiteral("Developer Lab accepts local RCC files only."));return false;}const QString source=sourceFile.toLocalFile();const QFileInfo info(source);if(!info.isFile()||info.size()<=0||info.size()>kMaxRccBytes){setError(QStringLiteral("RCC file is missing, empty, or exceeds 64 MiB."));return false;}
-    clearImported();const QString digest=sha256File(source);if(digest.size()!=64){setError(QStringLiteral("Could not hash local RCC package."));return false;}const QString dir=m_paths->cache()+QStringLiteral("/developer-lab");QDir().mkpath(dir);const QString copy=dir+QLatin1Char('/')+digest+QStringLiteral(".rcc");if(QFileInfo::exists(copy))QFile::remove(copy);if(!QFile::copy(source,copy)||sha256File(copy)!=digest){QFile::remove(copy);setError(QStringLiteral("Could not create a verified session copy of the RCC package."));return false;}
+    if(!retireImported())return false;const QString digest=sha256File(source);if(digest.size()!=64){setError(QStringLiteral("Could not hash local RCC package."));return false;}const QString dir=m_paths->cache()+QStringLiteral("/developer-lab");QDir().mkpath(dir);const QString copy=dir+QLatin1Char('/')+digest+QStringLiteral(".rcc");if(QFileInfo::exists(copy))QFile::remove(copy);if(!QFile::copy(source,copy)||sha256File(copy)!=digest){QFile::remove(copy);setError(QStringLiteral("Could not create a verified session copy of the RCC package."));return false;}
     RccPackageInspection inspection=RccPackageInspector::inspect(copy);if(!inspection.valid){QFile::remove(copy);setError(QStringLiteral("RCC validation failed: %1").arg(inspection.error));return false;}
     const QString compatibilityError = PackageCompatibility::error(inspection.manifest);
     if (!compatibilityError.isEmpty()) { QFile::remove(copy); setError(QStringLiteral("RCC API compatibility failed: %1").arg(compatibilityError)); return false; }
@@ -207,10 +207,17 @@ bool DeveloperManager::importRcc(const QUrl &sourceFile)
     m_rccFile=copy;m_inspection=inspection;const QJsonObject m=inspection.manifest;QStringList locales;for(const QJsonValue&v:m.value(QStringLiteral("locales")).toArray())locales<<v.toString();QStringList capabilities;for(const QJsonValue&v:m.value(QStringLiteral("capabilities")).toArray())capabilities<<v.toString();m_packageInfo={{QStringLiteral("id"),inspection.packageId},{QStringLiteral("version"),m.value(QStringLiteral("version")).toString(QStringLiteral("dev"))},{QStringLiteral("packageFormat"),m.value(QStringLiteral("package_format")).toString(QStringLiteral("rcc-v1"))},{QStringLiteral("entry"),inspection.entryPath},{QStringLiteral("apiVersion"),m.value(QStringLiteral("api_version")).toString(QStringLiteral("legacy"))},{QStringLiteral("minApiVersion"),m.value(QStringLiteral("min_api_version")).toString()},{QStringLiteral("capabilities"),capabilities},{QStringLiteral("publisher"),m.value(QStringLiteral("publisher")).toString(m.value(QStringLiteral("author")).toString(QStringLiteral("Local developer")))},{QStringLiteral("publisherTrust"),QStringLiteral("local-unverified")},{QStringLiteral("mountMode"),inspection.legacyLayout?QStringLiteral("legacy"):QStringLiteral("canonical")},{QStringLiteral("resourceCount"),inspection.resources.size()},{QStringLiteral("locales"),locales},{QStringLiteral("defaultLocale"),m.value(QStringLiteral("default_locale")).toString(QStringLiteral("en"))},{QStringLiteral("saveVersion"),qMax(1,m.value(QStringLiteral("save_version")).toInt(1))},{QStringLiteral("nativeRequested"),m.value(QStringLiteral("native")).toBool(false)||m.value(QStringLiteral("plugin_level")).toInt(1)>=3},{QStringLiteral("nativeGranted"),false},{QStringLiteral("sha256"),digest}};m_error.clear();setStatus(QStringLiteral("Local RCC validated and mounted for this session."));emit packageChanged();return true;
 }
 bool DeveloperManager::launchImported(){if(!m_authenticated){setError(tr("Authenticate before running a local package."));return false;}if(m_rccFile.isEmpty()||!m_inspection.valid){setError(QStringLiteral("Import a valid RCC first."));return false;}emit launchRequested(m_inspection.packageId,QUrl(QStringLiteral("qrc:/mods/%1/%2").arg(m_inspection.packageId,m_inspection.entryPath)),m_packageInfo.value(QStringLiteral("version")).toString());return true;}
-void DeveloperManager::clearImported()
+void DeveloperManager::setPackageCloseGuard(std::function<bool(const QString &)> guard) { m_packageCloseGuard=guard; }
+void DeveloperManager::clearImported() { retireImported(); }
+bool DeveloperManager::retireImported()
 {
-    if (m_clearing) return;
+    if (m_clearing) return false;
     m_clearing = true;
+    if (m_inspection.valid && m_packageCloseGuard && !m_packageCloseGuard(m_inspection.packageId)) {
+        m_clearing=false;
+        setError(tr("Close the running game successfully before retiring its package."));
+        return false;
+    }
     if (m_inspection.valid) emit packageClosing(m_inspection.packageId);
     const QString file = m_rccFile;
     const RccPackageInspection inspection = m_inspection;
@@ -221,13 +228,14 @@ void DeveloperManager::clearImported()
     m_rccFile.clear(); m_inspection=RccPackageInspection{}; m_packageInfo.clear();
     m_clearing = false;
     emit packageChanged();
+    return true;
 }
 
 void DeveloperManager::logout()
 {
+    if (!retireImported()) return;
     ++m_authGeneration; // Invalidate any pending network/keychain completion first.
     if (m_authReply) { m_authReply->abort(); m_authReply.clear(); }
-    clearImported();
     m_authenticated = false;
     m_verifying = false;
     m_error.clear();
