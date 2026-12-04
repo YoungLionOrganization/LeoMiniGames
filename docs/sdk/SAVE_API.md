@@ -8,7 +8,7 @@ GameSave stores a per-game CBOR map in atomic, checksummed `.lmgsave` files. Pre
 | `load([slot])` | Default autosave; validates primary/backup and applies registered migrations before replacing memory. Returns bool and emits loaded(slot) on success. |
 | `save([slot])` | Default autosave; commits the current map/schema. Returns bool; unchanged data can skip disk rewriting. |
 | `autosave()` | Writes dirty data to **autosave**, not currentSlot. Returns true for a clean/no-op snapshot. |
-| `forceSave([slot])` | Default autosave; host invokes it after lifecycle save on background/close. It refuses protected failed-load slots. |
+| `forceSave([slot])` | Default autosave; host invokes it after lifecycle save on background/close. It refuses protected target slots, unknown or protected active snapshots when any slot is protected, and checkpoints during migrations. An unrelated failed manual load does not block a verified active snapshot. |
 | `createSlot(slot)` | Creates an **empty** slot without replacing an existing primary/backup; does not save current payload or select/load that slot. |
 | `deleteSlot(slot)` | Explicit removal of primary/backup; clears that slot's protection only after both names are retired. Failed retirement restores staged files. Check return and lastError; do not delete failed-load saves to suppress an error. A cleanup warning may accompany a successful retirement. |
 | `listSlots()` | Primary `.lmgsave` names; backup-only slots are not listed. |
@@ -27,7 +27,7 @@ function save() {
 }
 ```
 
-The host calls the root save hook synchronously, then forceSave. Do not queue an asynchronous save after close; the engine is retired. Failed/corrupt/future-schema loads preserve the original file and block overwrite. Do not treat false as permission to replace it with defaults. Missing first-run data is distinct from a damaged existing slot; Use hasStoredSlot to distinguish missing first-run data from an existing primary or backup; existence does not mean validity. Always check subsequent writes and display lastError. ExampleModernMod requires min_app_version 0.7.3 for this additive helper; older RCC call shapes are unchanged. App-specific payload validation still belongs to your game.
+The host calls the root save hook synchronously, then forceSave. Do not queue an asynchronous save after close; the engine is retired. Failed/corrupt/future-schema loads preserve the original file and block overwrite. A failed load does not change currentSlot or the in-memory snapshot. A successful load, restore or explicit save establishes currentSlot as the active snapshot's provenance; creating an empty slot does not. Both autosave and forceSave reject writes to protected targets or from unknown/protected active state when failed slots exist. A verified, unprotected active snapshot can still checkpoint to an unprotected slot after an unrelated failed load. Explicit save retains its existing target-slot checks. Do not treat false as permission to replace it with defaults. Missing first-run data is distinct from a damaged existing slot; Use hasStoredSlot to distinguish missing first-run data from an existing primary or backup; existence does not mean validity. Always check subsequent writes and display lastError. ExampleModernMod requires min_app_version 0.7.3 for this additive helper; older RCC call shapes are unchanged. App-specific payload validation still belongs to your game.
 
 ## Schema migration
 
