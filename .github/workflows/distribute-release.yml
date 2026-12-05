@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: package-distribution-${{ github.event.release.tag_name || inputs.tag }}
+  group: package-distribution-leominigames
   cancel-in-progress: false
 
 jobs:
@@ -84,9 +84,10 @@ jobs:
           APT_GPG_FINGERPRINT: ${{ vars.APT_GPG_FINGERPRINT }}
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
         run: bash tools/release/sign-native.sh verified-assets native-output
-      - name: Publish downloads and signed repositories
+      - name: Publish downloads, signed repositories and store release metadata
         if: github.event_name == 'release' || inputs.publish
         env:
+          GH_TOKEN: ${{ github.token }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
