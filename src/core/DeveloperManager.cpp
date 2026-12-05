@@ -65,7 +65,7 @@ DeveloperManager::DeveloperManager(AppPaths *paths, GameRegistry *games, PluginD
     if (m_useCredentialStore) QTimer::singleShot(0, this, &DeveloperManager::restoreSavedKey);
 }
 
-DeveloperManager::~DeveloperManager(){m_packageCloseGuard={};clearImported();}
+DeveloperManager::~DeveloperManager(){m_packageCloseGuard=nullptr;clearImported();}
 QVariantList DeveloperManager::deviceProfiles() const{return {QVariantMap{{"name","Current window"},{"width",0},{"height",0},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Small Android Phone"},{"width",360},{"height",640},{"safeTop",24},{"safeBottom",24}},QVariantMap{{"name","Large Android Phone"},{"width",412},{"height",915},{"safeTop",32},{"safeBottom",24}},QVariantMap{{"name","Tablet"},{"width",800},{"height",1280},{"safeTop",24},{"safeBottom",24}},QVariantMap{{"name","Desktop 1366x768"},{"width",1366},{"height",768},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Desktop 1920x1080"},{"width",1920},{"height",1080},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Ultrawide"},{"width",2560},{"height",1080},{"safeTop",0},{"safeBottom",0}},QVariantMap{{"name","Landscape mobile"},{"width",915},{"height",412},{"safeTop",0},{"safeBottom",16}}};}
 
 QString DeveloperManager::profileName() const { const QVariantList p=deviceProfiles(); return m_selectedProfile>=0&&m_selectedProfile<p.size()?p.at(m_selectedProfile).toMap().value(QStringLiteral("name")).toString():QStringLiteral("Current window"); }

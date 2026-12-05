@@ -253,7 +253,7 @@ int main(int argc, char *argv[])
     QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameAudio, &GameAudio::resumeAll);
     QObject::connect(&lifecycle, &GameLifecycle::closed, &gameStats, &GameStats::endSession);
     controller.setCloseGuard([&]() -> QString {
-        if (lifecycle.checkpoint(gameSave)) return {};
+        if (lifecycle.checkpoint(gameSave)) return QString{};
         return gameSave.lastError().isEmpty() ? QObject::tr("Could not save game progress.") : gameSave.lastError();
     });
     QObject::connect(&controller, &AppController::gameClosing, &app, [&] {
