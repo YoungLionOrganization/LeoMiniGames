@@ -30,6 +30,11 @@ target_link_libraries(test_game_services PRIVATE lmg_core)
 add_test(NAME game_services_regressions COMMAND test_game_services)
 set_tests_properties(game_services_regressions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_storage_lock test_storage_lock.cpp)
+target_link_libraries(test_storage_lock PRIVATE lmg_core)
+add_test(NAME exclusive_storage COMMAND test_storage_lock)
+set_tests_properties(exclusive_storage PROPERTIES TIMEOUT 30)
+
 add_executable(test_lifecycle_reentrancy test_lifecycle_reentrancy.cpp)
 target_link_libraries(test_lifecycle_reentrancy PRIVATE lmg_core)
 add_test(NAME lifecycle_reentrancy COMMAND test_lifecycle_reentrancy)
