@@ -237,7 +237,9 @@ int main(int argc, char *argv[])
         diagnostics.activate(id, version, source);
         gameInput.reset();
     });
-    QObject::connect(&developer, &DeveloperManager::packageClosing, &controller, [&controller](const QString &id) { if (controller.currentGameId() == id) controller.closeGame(); });
+    developer.setPackageCloseGuard([&controller](const QString &id) {
+        return controller.currentGameId() != id || controller.requestCloseGame();
+    });
     QObject::connect(&developer, &DeveloperManager::launchRequested, &controller, [&controller](const QString &id, const QUrl &url, const QString &version) { controller.openExternalSession(id, url, version); });
     QObject::connect(&gameSave, &GameSave::lastErrorChanged, &diagnostics, [&] { if (!gameSave.lastError().isEmpty()) diagnostics.log(QStringLiteral("save"), gameSave.lastError(), QStringLiteral("GameSave"), 0); });
     QObject::connect(&gameAudio, &GameAudio::audioError, &diagnostics, [&diagnostics](const QString &message, const QString &source) { diagnostics.log(QStringLiteral("audio"), message, source, 0); });
@@ -250,9 +252,12 @@ int main(int argc, char *argv[])
     QObject::connect(&lifecycle, &GameLifecycle::paused, &gameAudio, &GameAudio::pauseAll);
     QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameAudio, &GameAudio::resumeAll);
     QObject::connect(&lifecycle, &GameLifecycle::closed, &gameStats, &GameStats::endSession);
+    controller.setCloseGuard([&]() -> QString {
+        if (lifecycle.checkpoint(gameSave)) return QString{};
+        return gameSave.lastError().isEmpty() ? QObject::tr("Could not save game progress.") : gameSave.lastError();
+    });
     QObject::connect(&controller, &AppController::gameClosing, &app, [&] {
         gameInput.setFocusRoot(nullptr);
-        lifecycle.checkpoint(gameSave);
         lifecycle.close();
         lifecycle.unload();
         audio.releasePrefix(QStringLiteral("qrc:/mods/%1/").arg(controller.currentGameId()));
@@ -281,7 +286,8 @@ int main(int argc, char *argv[])
             gameInput.reset();
             lifecycle.pause();
             lifecycle.background();
-            lifecycle.checkpoint(gameSave);
+            if (!lifecycle.checkpoint(gameSave))
+                qWarning().noquote() << "Background checkpoint failed; session retained:" << gameSave.lastError();
             gameAudio.pauseAll();
         } else if (state == Qt::ApplicationActive) {
             lifecycle.foreground();
@@ -290,7 +296,7 @@ int main(int argc, char *argv[])
         }
     });
 
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &AppController::closeGame);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &AppController::shutdownGame);
 
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("Paths"), &paths);

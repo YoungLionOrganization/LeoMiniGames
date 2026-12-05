@@ -5,6 +5,7 @@
 #include "core/AppPaths.h"
 #include <QTemporaryDir>
 #include <QFile>
+#include <QDir>
 #include <QCoreApplication>
 #include <QDebug>
 #include <functional>
@@ -103,6 +104,44 @@ int main(int argc,char **argv) {
         check(lifecycle.checkpoint(store)&&store.hasStoredSlot("autosave"),"successful first launch creates autosave");
         game.onSave=[&]{lifecycle.unload();store.activate("replacement","1.0.0",1);};
         check(lifecycle.checkpoint(store)&&!store.hasStoredSlot("autosave"),"retired checkpoint cannot write replacement session");
+    }
+    {
+        QTemporaryDir data; AppPaths paths(data.path()+"/data",data.path()+"/cache");
+        GameSave store(&paths); GameLifecycle lifecycle; LifecycleProbe game; AppController controller(nullptr);
+        store.activate("disk_failure","1.0.0",1);
+        store.set("coins",1); check(store.save(),"old progress saved");
+        const QString file=paths.saves()+"/disk_failure/autosave.lmgsave";
+        QFile original(file); check(original.open(QIODevice::ReadOnly),"read old progress");
+        const QByteArray before=original.readAll(); original.close();
+        check(QDir().mkdir(file+".bak"),"inject deterministic backup write failure");
+        check(controller.openExternalSession("disk_failure",QUrl("qrc:/mods/disk_failure/Main.qml"),"1.0.0"),"open active session");
+        lifecycle.attach(&game,"disk_failure"); lifecycle.load(); lifecycle.start();
+        game.onSave=[&]{store.set("coins",2);};
+        int denied=0,retired=0;
+        controller.setCloseGuard([&]() -> QString {
+            return lifecycle.checkpoint(store) ? QString{} : store.lastError();
+        });
+        QObject::connect(&controller,&AppController::closeBlocked,&app,[&](const QString &reason){if(!reason.isEmpty())++denied;});
+        QObject::connect(&controller,&AppController::gameClosing,&app,[&]{lifecycle.close();lifecycle.unload();});
+        QObject::connect(&controller,&AppController::gameRetiring,&app,[&]{++retired;});
+        check(!lifecycle.checkpoint(store),"background failure reported");
+        check(store.get("coins").toInt()==2&&lifecycle.gameId()=="disk_failure","background failure retains live progress");
+        check(!controller.requestCloseGame(),"normal close rejected");
+        check(denied==1&&retired==0&&controller.currentGameId()=="disk_failure","failed close leaves current session active");
+        check(!controller.openExternalSession("other",QUrl("qrc:/mods/other/Main.qml"),"1.0.0"),"failed close blocks replacement");
+        check(denied==2&&retired==0,"replacement does not retire failed session");
+        QFile unchanged(file);check(unchanged.open(QIODevice::ReadOnly)&&unchanged.readAll()==before,"failed checkpoint preserves primary bytes");unchanged.close();
+        check(QDir().rmdir(file+".bak"),"remove injected failure");
+        check(controller.requestCloseGame()&&retired==1,"retry closes after durable checkpoint");
+        GameSave reopened(&paths);reopened.activate("disk_failure","1.0.0",1);
+        check(reopened.load()&&reopened.get("coins").toInt()==2,"retried close persists progress");
+        check(controller.openExternalSession("discard",QUrl("qrc:/mods/discard/Main.qml"),"1.0.0"),"open discard fixture");
+        controller.setCloseGuard([]{return QStringLiteral("disk full");});
+        controller.discardAndCloseGame();check(controller.currentGameId()=="discard","discard requires failed close first");
+        check(!controller.requestCloseGame(),"discard fixture close rejected");
+        controller.discardAndCloseGame();check(controller.currentGameId().isEmpty()&&retired==2,"explicit discard retires");
+        check(controller.openExternalSession("shutdown",QUrl("qrc:/mods/shutdown/Main.qml"),"1.0.0"),"open shutdown fixture");
+        controller.shutdownGame();check(controller.currentGameId().isEmpty()&&retired==3,"forced shutdown best effort without interactive deadlock");
     }
     qInfo()<<checks<<"lifecycle assertions,"<<failures<<"failures";return failures?1:0;
 }
