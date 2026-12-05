@@ -18,7 +18,7 @@ bool StorageLock::acquire()
 QString StorageLock::error() const
 {
     switch (m_lock.error()) {
-    case QLockFile::NoError: return {};
+    case QLockFile::NoError: return QString{};
     case QLockFile::LockFailedError: return QStringLiteral("Storage is already locked.");
     case QLockFile::PermissionError: return QStringLiteral("Storage lock permission denied.");
     default: return QStringLiteral("Storage lock could not be created.");
