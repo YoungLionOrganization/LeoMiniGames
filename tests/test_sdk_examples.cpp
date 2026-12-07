@@ -59,6 +59,39 @@ int main(int argc,char **argv) {
     int count=0;auto check=[&](bool ok,const char *name){++count;if(!ok){std::fprintf(stderr,"FAIL: SDK assertion %d: %s\n",count,name);std::fflush(stderr);std::abort();}};check(argc==2,"SDK fixtures supplied");
     const QString dir=QString::fromLocal8Bit(argv[1]);
     AppPaths paths(data.path()+"/data",data.path()+"/cache");SettingsManager settings(data.filePath("settings.ini"));LanguageManager language(&settings);AudioManager audio(&settings);GameAudio gameAudio(&audio,&settings);
+    // Use independent settings storage so quota fixtures do not change SDK examples.
+    {
+        SettingsManager quotaStore(data.filePath("quota.ini"));
+        GameSettings quota(&quotaStore);
+        quota.activate("quota_game");
+        int rejected=0;
+        QObject::connect(&quota,&GameSettings::writeRejected,&quota,[&]{++rejected;});
+        quota.setValue("keep","valid");
+        quota.setValue("keep",QString(40000,QLatin1Char('x')));
+        check(rejected==1&&quota.value("keep").toString()=="valid","oversized setting preserves valid value");
+        quota.setValue(QString(129,QLatin1Char('k')),1);
+        check(rejected==2,"oversized setting key rejected");
+        quota.setValue("invalid\n",1);
+        check(rejected==3,"newline key rejected");
+        for(int i=0;i<255;++i) quota.setValue(QStringLiteral("key%1").arg(i),i);
+        quota.setValue("overflow",1);
+        check(rejected==4&&!quota.contains("overflow"),"entry quota rejects insertion");
+        quota.setValue("keep","updated");
+        check(quota.value("keep").toString()=="updated","replacement allowed at entry capacity");
+        quota.activate("other_game");
+        quota.setValue("keep",42);
+        quotaStore.setValue("audio/enabled",false);
+        check(quota.value("keep").toInt()==42&&!quotaStore.soundEnabled(),"other game and host unaffected");
+        quota.activate("bytes_game");
+        const QByteArray large(60000,'x');
+        for(int i=0;i<17;++i) quota.setValue(QStringLiteral("chunk%1").arg(i),large);
+        quota.setValue("overflow",large);
+        check(rejected==5&&!quota.contains("overflow"),"aggregate byte quota rejects insertion");
+        quota.remove("chunk0");quota.setValue("overflow",large);
+        check(quota.contains("overflow"),"removal frees quota");
+        GameSettings reopened(&quotaStore);reopened.activate("quota_game");
+        check(reopened.value("keep").toString()=="updated","valid quota settings remain readable");
+    }
     LegacySettingsFacade legacySettings(&settings);LegacyLanguageFacade legacyLanguage(&language);LegacyAudioFacade legacyAudio(&audio);
     AppController controller(nullptr);LegacyAppFacade legacyApp(&controller);
     GameSave save(&paths);GameSettings prefs(&settings);GameInput input;GameI18n i18n;GameResources resources;GameStats stats(&paths);Achievements achievements(&paths);Haptics haptics;

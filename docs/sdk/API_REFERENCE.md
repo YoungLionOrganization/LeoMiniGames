@@ -91,6 +91,9 @@ Signals:
 
 - `void gameChanged()`
 - `void valueChanged(const QString &key, const QVariant &value)`
+- `void writeRejected(const QString &key, const QString &reason)`
+
+Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Host-wide settings are not subject to game quotas.
 
 ## `GameAudio`
 
