@@ -8,6 +8,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDebug>
+#include <QDateTime>
+#include <QSettings>
 
 class UrlRecorder final : public QObject {
     Q_OBJECT
@@ -46,6 +48,40 @@ int main(int argc,char **argv) {
     complete("0.7.3");recorder.last=QUrl{};
     check(!updates.updateAvailable()&&!updates.openUpdate()&&recorder.last.isEmpty(),"current release cannot initiate update navigation");
     check(updates.openReleasePage()&&recorder.last==page,"release information remains available without an update");
+    int requests = network.requests;
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == requests, "successful stable check throttles stable only");
+    updates.setChannel("preview");
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == ++requests, "preview is independently eligible");
+    network.last->complete("{}", 503);
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == ++requests, "failed preview request remains retryable");
+    network.last->complete(QJsonDocument(QJsonObject{{"ok",true},{"data",QJsonObject{
+        {"schema",1},{"provider_contract","leominigames-update-v1"},
+        {"release",QJsonObject{{"version","0.7.4"},{"page_url",page.toString()}}}
+    }}}).toJson());
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == requests, "successful preview check is throttled");
+    updates.setChannel("stable");
+    check(network.requests == requests, "switching channel does not issue a request itself");
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == requests, "stable retains its original timestamp");
+    QSettings persisted(temporary.filePath("settings.ini"), QSettings::IniFormat);
+    settings.setValue("test/sync", true);
+    // Locate the actual platform/architecture/install-specific key from the fixture.
+    persisted.sync();
+    bool foundStable = false;
+    for (const QString &key : persisted.allKeys()) {
+        if (key.startsWith("updates/lastCheckEpochByContext/stable/")) {
+            settings.setValue(key, QDateTime::currentSecsSinceEpoch() + 3600);
+            foundStable = true;
+        }
+    }
+    check(foundStable, "stable success persisted with install context");
+    updates.checkForUpdatesAutomatically();
+    check(network.requests == ++requests, "clock rollback cannot suppress automatic check");
+    updates.clearResult();
     QDesktopServices::unsetUrlHandler("https");
     qInfo()<<checks<<"update navigation assertions,"<<failures<<"failures";return failures?1:0;
 }
