@@ -27,3 +27,7 @@ Publishing through YoungLion is governed separately by `../docs/YOUNGLION_DEVELO
 ### API version declarations
 
 Omit version fields to use legacy defaults (target 0.6, minimum 0.5). Explicit API versions must be complete numeric 0.5/0.6/0.7 tokens, optionally with a patch component. The target cannot exceed host API 0.7, and the minimum cannot exceed the target. Empty, null, non-string, partial and suffixed declarations are rejected rather than silently treated as legacy.
+
+### Save migration safety
+
+Migration callbacks must return a plain map, advance the schema monotonically and never exceed the manifest's target save version. During a migration, nested loads, backup restores, slot creation/deletion and explicit or automatic commits are rejected. A failed migration leaves the original primary and backup intact; inspect `Save.lastError` and retry with a valid migration.
