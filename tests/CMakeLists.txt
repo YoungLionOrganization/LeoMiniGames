@@ -231,3 +231,10 @@ set_tests_properties(sdk_examples PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 if(NOT ANDROID AND NOT IOS)
     add_subdirectory(${CMAKE_SOURCE_DIR}/native-sdk/ExampleNativeGame ${CMAKE_CURRENT_BINARY_DIR}/native-sdk-example)
 endif()
+
+# Exercise the production shared pressable control with synthetic key events.
+add_executable(test_pressable_keyboard test_pressable_keyboard.cpp)
+target_link_libraries(test_pressable_keyboard PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_compile_definitions(test_pressable_keyboard PRIVATE LMG_PRESSABLE_SOURCE="${CMAKE_SOURCE_DIR}/qml/PressableSurface.qml")
+add_test(NAME pressable_keyboard COMMAND test_pressable_keyboard)
+set_tests_properties(pressable_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
