@@ -3,6 +3,8 @@
 #include "core/Achievements.h"
 #include "core/GameStats.h"
 #include "core/GameClock.h"
+#include "core/GameRandom.h"
+#include "core/GameI18n.h"
 #include "core/GameInput.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -23,6 +25,37 @@ int main(int argc, char **argv) {
     int checks=0, failures=0;
     const auto check=[&](bool ok,const char *name){++checks;if(!ok){++failures;qCritical()<<"FAIL:"<<name;}};
     const double nan=std::numeric_limits<double>::quiet_NaN(), inf=std::numeric_limits<double>::infinity();
+    GameRandom rng, reversed;
+    rng.seed(QStringLiteral("wide-range")); reversed.setState(rng.state());
+    bool wideRangeCorrect = true;
+    for (int i = 0; i < 1024; ++i) {
+        const int low = std::numeric_limits<int>::min(), high = std::numeric_limits<int>::max();
+        const int a = rng.nextInt(low, high), b = reversed.nextInt(high, low);
+        wideRangeCorrect = wideRangeCorrect && a == b && rng.state() == reversed.state();
+    }
+    check(wideRangeCorrect, "full-width RNG and reversed endpoints preserve deterministic state");
+    check(rng.nextInt(std::numeric_limits<int>::min(), std::numeric_limits<int>::min()) == std::numeric_limits<int>::min(), "minimum singleton range");
+    check(rng.nextInt(std::numeric_limits<int>::max(), std::numeric_limits<int>::max()) == std::numeric_limits<int>::max(), "maximum singleton range");
+    GameI18n i18n;
+    const QVariantMap arguments{{"1", "%10"}, {"10", "ten"}, {"name", "%{name}"}};
+    check(i18n.format("missing", arguments, "%1 / %10 / %{name} / {%name} / 50% / %99")
+          == QStringLiteral("%10 / ten / %{name} / %{name} / 50% / %99"),
+          "translation substitutions are single-pass and preserve unmatched tokens");
+    qint64 fakeNs = 0;
+    GameClock fractional(nullptr, [&fakeNs] { return fakeNs; });
+    fractional.setTimeScale(0.25);
+    for (int i = 0; i < 1000; ++i) {
+        fakeNs += 1000000;
+        fractional.pause();
+        fakeNs += 5000000;
+        fractional.resume();
+        fractional.setTimeScale(0.5);
+        fakeNs += 1000000;
+        fractional.setTimeScale(0.25);
+    }
+    check(fractional.elapsedMs() == 750, "fractional clock segments accumulate without paused time");
+    fractional.reset();
+    check(fractional.elapsedMs() == 0 && fractional.timeScale() == 1.0, "clock reset clears fractional time");
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");

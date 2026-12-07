@@ -2,6 +2,7 @@
 #pragma once
 #include <QElapsedTimer>
 #include <QObject>
+#include <functional>
 
 class GameClock final : public QObject
 {
@@ -10,6 +11,8 @@ class GameClock final : public QObject
     Q_PROPERTY(double timeScale READ timeScale WRITE setTimeScale NOTIFY timeScaleChanged)
 public:
     explicit GameClock(QObject *parent = nullptr);
+    // Optional monotonic nanosecond source for deterministic testing.
+    GameClock(QObject *parent, std::function<qint64()> nowNs);
     bool paused() const;
     double timeScale() const;
     void setTimeScale(double scale);
@@ -23,7 +26,11 @@ signals:
     void timeScaleChanged();
 private:
     QElapsedTimer m_timer;
-    qint64 m_accumulatedMs = 0;
+    qint64 nowNs() const;
+    void accumulate();
+    std::function<qint64()> m_nowNs;
+    qint64 m_segmentStartNs = 0;
+    double m_accumulatedMs = 0;
     bool m_paused = false;
     double m_timeScale = 1.0;
 };

@@ -105,18 +105,38 @@ QString GameI18n::text(const QString &key, const QString &fallback)
 
 QString GameI18n::applyArguments(QString value, const QVariantMap &arguments)
 {
+    QMap<int, QString> indices;
     int positional = 1;
     for (auto it = arguments.constBegin(); it != arguments.constEnd(); ++it) {
-        value.replace(QStringLiteral("%{") + it.key() + QLatin1Char('}'), it.value().toString());
-        value.replace(QStringLiteral("{%") + it.key() + QLatin1Char('}'), it.value().toString());
         bool numeric = false;
         const int explicitIndex = it.key().toInt(&numeric);
-        if (numeric && explicitIndex > 0)
-            value.replace(QStringLiteral("%%1").arg(explicitIndex), it.value().toString());
-        else
-            value.replace(QStringLiteral("%%1").arg(positional++), it.value().toString());
+        const int index = numeric && explicitIndex > 0 ? explicitIndex : positional++;
+        // Retain the first argument for an index, as in the original API.
+        if (!indices.contains(index))
+            indices.insert(index, it.value().toString());
     }
-    return value;
+
+    static const QRegularExpression token(QStringLiteral(R"(%\{([^}]+)\}|\{%([^}]+)\}|%([1-9][0-9]*))"));
+    QString result;
+    qsizetype cursor = 0;
+    auto matches = token.globalMatch(value);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        result += value.mid(cursor, match.capturedStart() - cursor);
+        const QString named = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
+        if (!named.isEmpty() && arguments.contains(named)) {
+            result += arguments.value(named).toString();
+        } else if (!match.captured(3).isEmpty()) {
+            bool ok = false;
+            const int index = match.captured(3).toInt(&ok);
+            result += ok && indices.contains(index) ? indices.value(index) : match.captured();
+        } else {
+            result += match.captured();
+        }
+        cursor = match.capturedEnd();
+    }
+    result += value.mid(cursor);
+    return result;
 }
 
 QString GameI18n::format(const QString &key, const QVariantMap &arguments)

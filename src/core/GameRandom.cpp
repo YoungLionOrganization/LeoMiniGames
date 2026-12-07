@@ -34,7 +34,8 @@ int GameRandom::nextInt(int minimumInclusive, int maximumInclusive)
 {
     if (maximumInclusive < minimumInclusive) std::swap(minimumInclusive, maximumInclusive);
     const quint64 span = static_cast<quint64>(static_cast<qint64>(maximumInclusive) - minimumInclusive) + 1ULL;
-    return minimumInclusive + static_cast<int>(next64() % span);
+    const qint64 result = static_cast<qint64>(minimumInclusive) + static_cast<qint64>(next64() % span);
+    return static_cast<int>(result);
 }
 double GameRandom::nextReal() { return static_cast<double>(next64() >> 11) * (1.0 / 9007199254740992.0); }
 bool GameRandom::chance(double probability) { return nextReal() < qBound(0.0, probability, 1.0); }

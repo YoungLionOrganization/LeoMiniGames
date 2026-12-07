@@ -63,6 +63,12 @@ QString platformName()
     return QStringLiteral("unsupported");
 #endif
 }
+
+QString lastCheckKey(const QString &channel, const QString &installation)
+{
+    return QStringLiteral("updates/lastCheckEpochByContext/%1/%2/%3/%4")
+        .arg(channel, platformName(), normalizedArchitecture(), installation);
+}
 }
 
 UpdateService::UpdateService(SettingsManager *settings, QObject *parent, QNetworkAccessManager *network)
@@ -155,7 +161,7 @@ void UpdateService::checkForUpdatesAutomatically()
     if (!m_settings || m_checking)
         return;
     const qint64 now = QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
-    const qint64 last = m_settings->value(QStringLiteral("updates/lastCheckEpoch"), 0).toLongLong();
+    const qint64 last = m_settings->value(lastCheckKey(m_channel, installType()), 0).toLongLong();
     if (last > 0 && now >= last && now - last < kAutomaticCheckIntervalSeconds)
         return;
     checkForUpdates();
@@ -213,7 +219,8 @@ void UpdateService::checkForUpdates()
             m_reply->abort();
     });
     QNetworkReply *requestReply = m_reply;
-    connect(m_reply, &QNetworkReply::finished, this, [this, requestReply] {
+    const QString requestCheckKey = lastCheckKey(m_channel, query.queryItemValue(QStringLiteral("install")));
+    connect(m_reply, &QNetworkReply::finished, this, [this, requestReply, requestCheckKey] {
         if (m_reply != requestReply) { requestReply->deleteLater(); return; }
         QNetworkReply *reply = requestReply;
         m_reply = nullptr;
@@ -241,11 +248,12 @@ void UpdateService::checkForUpdates()
             finishWithError(tr("Update metadata exceeded the safety limit."));
             return;
         }
-        parseGatewayResponse(payload);
+        // If installation identity changes during the request, do not credit the new context.
+        parseGatewayResponse(payload, requestCheckKey);
     });
 }
 
-void UpdateService::parseGatewayResponse(const QByteArray &payload)
+void UpdateService::parseGatewayResponse(const QByteArray &payload, const QString &requestCheckKey)
 {
     QJsonParseError error{};
     const QJsonDocument document = QJsonDocument::fromJson(payload, &error);
@@ -271,19 +279,30 @@ void UpdateService::parseGatewayResponse(const QByteArray &payload)
     const SemVer localVersion = parseSemVer(currentVersion());
     const SemVer remoteVersion = parseSemVer(remoteVersionText);
     const QUrl releaseUrl(release.value(QStringLiteral("page_url")).toString());
-    const QJsonObject download = data.value(QStringLiteral("download")).toObject();
-    const QUrl downloadUrl(download.value(QStringLiteral("url")).toString());
-    const QUrl maintenanceUrl(data.value(QStringLiteral("maintenance_repository_url")).toString());
+    const QJsonValue downloadValue = data.value(QStringLiteral("download"));
+    const QJsonObject download = downloadValue.toObject();
+    const QJsonValue downloadField = download.value(QStringLiteral("url"));
+    const QJsonValue maintenanceField = data.value(QStringLiteral("maintenance_repository_url"));
+    const QUrl downloadUrl(downloadField.toString(), QUrl::StrictMode);
+    const QUrl maintenanceUrl(maintenanceField.toString(), QUrl::StrictMode);
+    const auto validOptionalUrl = [](const QJsonValue &field, const QUrl &url) {
+        if (field.isUndefined() || field.isNull())
+            return true;
+        if (!field.isString())
+            return false;
+        return field.toString().isEmpty() || UpdateService::isAllowedUpdateUrl(url);
+    };
 
     if (!localVersion.valid || !remoteVersion.valid || !isAllowedUpdateUrl(releaseUrl)) {
         finishWithError(tr("The release metadata failed validation."));
         return;
     }
-    if (downloadUrl.isValid() && !downloadUrl.isEmpty() && !isAllowedUpdateUrl(downloadUrl)) {
+    if ((!downloadValue.isUndefined() && !downloadValue.isNull() && !downloadValue.isObject())
+        || !validOptionalUrl(downloadField, downloadUrl)) {
         finishWithError(tr("The update download URL failed validation."));
         return;
     }
-    if (maintenanceUrl.isValid() && !maintenanceUrl.isEmpty() && !isAllowedUpdateUrl(maintenanceUrl)) {
+    if (!validOptionalUrl(maintenanceField, maintenanceUrl)) {
         finishWithError(tr("The maintenance repository URL failed validation."));
         return;
     }
@@ -291,7 +310,7 @@ void UpdateService::parseGatewayResponse(const QByteArray &payload)
     if (m_channel == QStringLiteral("stable") && !remoteVersion.prerelease.isEmpty()) {
         finishWithError(tr("Stable update metadata contains a prerelease.")); return;
     }
-    if (m_settings) m_settings->setValue(QStringLiteral("updates/lastCheckEpoch"), QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
+    if (m_settings) m_settings->setValue(requestCheckKey, QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
     m_latestVersion = remoteVersionText;
     m_releaseName = release.value(QStringLiteral("name")).toString().trimmed();
     if (m_releaseName.isEmpty())
