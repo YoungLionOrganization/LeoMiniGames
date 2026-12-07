@@ -14,6 +14,7 @@
 #include <QEventLoop>
 #include <QDebug>
 #include <QFile>
+#include <limits>
 
 static int checks=0;
 static void check(bool condition,const char *name) { ++checks; if (!condition) qFatal("FAIL: %s",name); }
@@ -63,6 +64,20 @@ int main(int argc,char **argv) {
     auto tileState=tiles.snapshot(); tiles.pause(); check(!tiles.move("down") && tiles.snapshot()==tileState,"2048 paused input cannot mutate state");
     invalid=tileState; auto badTiles=board; badTiles[0]=3; invalid["tiles"]=badTiles;
     check(!tiles.restoreSnapshot(invalid),"2048 non-power tile rejected atomically");
+    TwentyFortyEightGame bounded;
+    constexpr int cap = std::numeric_limits<int>::max()/2, maxTile = 1<<26;
+    QVariantList nearLimit; for (int i=0;i<16;++i) nearLimit.append(i<2 ? maxTile/2 : 0);
+    check(bounded.restoreSnapshot({{"tiles",nearLimit},{"score",cap-1},{"moves",cap}}),"2048 near-limit state accepted");
+    check(bounded.move("left") && bounded.score()==cap && bounded.moves()==cap && bounded.highestTile()==maxTile,"2048 merge saturates score and moves without overflow");
+    TwentyFortyEightGame roundtrip;
+    check(roundtrip.restoreSnapshot(cbor(bounded.snapshot())) && roundtrip.snapshot()==bounded.snapshot(),"2048 saturated state remains restorable");
+    QVariantList terminal; for (int i=0;i<16;++i) terminal.append(i<2 ? maxTile : 0);
+    check(bounded.restoreSnapshot({{"tiles",terminal},{"score",cap},{"moves",cap}}),"2048 maximum tiles restore");
+    const auto terminalState = bounded.snapshot();
+    check(!bounded.move("left") && bounded.snapshot()==terminalState,"2048 maximum tiles cannot merge past persisted limit");
+    QVariantList fullBoard;
+    for (int i=0;i<16;++i) fullBoard.append(i<2 ? maxTile : (((i/4+i%4)%2) ? 2 : 4));
+    check(bounded.restoreSnapshot({{"tiles",fullBoard},{"score",cap},{"moves",cap}}) && bounded.gameOver(),"2048 full board with only capped pair correctly ends");
     MemoryMatchGame memory; memory.flip(0); MemoryMatchGame memoryCopy;
     check(memoryCopy.restoreSnapshot(cbor(memory.snapshot())) && memoryCopy.cards()==memory.cards(),"Memory restores selected card and layout");
     const auto cards=memory.cards(); int second=1; while(cards[second].toMap()["symbol"]==cards[0].toMap()["symbol"]) ++second;

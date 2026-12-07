@@ -23,3 +23,15 @@ Package licensing is separate from developer trust/capability. The LeoMiniGames 
 Files explicitly carrying `LicenseRef-YoungLion-LMG-SDK-1.0` may be used under the dedicated SDK terms in `../licenses/YOUNGLION_LMG_SDK_LICENSE_1.0.txt`. Eligible proprietary Publisher Packages may use `LicenseRef-YoungLion-Publisher-Package-1.0` (`../licenses/YOUNGLION_PACKAGE_LICENSE_1.0.txt`) or another package license accepted by Platform policy.
 
 Publishing through YoungLion is governed separately by `../docs/YOUNGLION_DEVELOPER_PUBLISHER_TERMS_1.0.md`. Native/L3 access additionally requires `../docs/NATIVE_L3_PUBLISHER_ADDENDUM_1.0.md`; a manifest or copyright license cannot self-grant Official/Verified/Native status.
+
+### API version declarations
+
+Omit version fields to use legacy defaults (target 0.6, minimum 0.5). Explicit API versions must be complete numeric 0.5/0.6/0.7 tokens, optionally with a patch component. The target cannot exceed host API 0.7, and the minimum cannot exceed the target. Empty, null, non-string, partial and suffixed declarations are rejected rather than silently treated as legacy.
+
+### Save migration safety
+
+Migration callbacks must return a plain map, advance the schema monotonically and never exceed the manifest's target save version. During a migration, nested loads, backup restores, slot creation/deletion and explicit or automatic commits are rejected. A failed migration leaves the original primary and backup intact; inspect `Save.lastError` and retry with a valid migration.
+
+### Game locale lookup
+
+Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.

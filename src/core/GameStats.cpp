@@ -56,5 +56,44 @@ qint64 GameStats::increment(const QString &name){return increment(name,1);}
 qint64 GameStats::increment(const QString &name,qint64 amount){if(!safeMetricName(name))return 0;const qint64 v=saturatingAdd(counter(name),amount);setCounter(name,v);return counter(name);}
 qint64 GameStats::gamesPlayed() const{return m_data.value(QStringLiteral("gamesPlayed"),0).toLongLong();}
 qint64 GameStats::totalTimeMs() const{return m_data.value(QStringLiteral("totalTimeMs"),0).toLongLong();}
-void GameStats::startSession(){ if(m_gameId.isEmpty()||m_session.isValid())return; if(canInsertSessionField(m_data,QStringLiteral("gamesPlayed")))m_data.insert(QStringLiteral("gamesPlayed"),saturatingAdd(gamesPlayed(),1)); m_session.restart(); persist(); emit changed(); }
-void GameStats::endSession(){ if(!m_session.isValid()||m_gameId.isEmpty())return; if(canInsertSessionField(m_data,QStringLiteral("totalTimeMs")))m_data.insert(QStringLiteral("totalTimeMs"),saturatingAdd(totalTimeMs(),m_session.elapsed()));m_session.invalidate();persist();emit changed(); }
+void GameStats::stopActiveSegment()
+{
+    if (!m_session.isValid()) return;
+    m_activeNs = saturatingAdd(m_activeNs, m_session.nsecsElapsed());
+    m_session.invalidate();
+}
+void GameStats::updateSessionTimer()
+{
+    if (!m_sessionActive || m_paused || m_backgrounded) {
+        stopActiveSegment();
+    } else if (!m_session.isValid()) {
+        m_session.start();
+    }
+}
+void GameStats::startSession()
+{
+    if (m_gameId.isEmpty() || m_sessionActive) return;
+    m_sessionActive = true;
+    m_activeNs = 0;
+    if (canInsertSessionField(m_data, QStringLiteral("gamesPlayed")))
+        m_data.insert(QStringLiteral("gamesPlayed"), saturatingAdd(gamesPlayed(), 1));
+    updateSessionTimer();
+    persist();
+    emit changed();
+}
+void GameStats::pauseSession() { m_paused = true; updateSessionTimer(); }
+void GameStats::resumeSession() { m_paused = false; updateSessionTimer(); }
+void GameStats::backgroundSession() { m_backgrounded = true; updateSessionTimer(); }
+void GameStats::foregroundSession() { m_backgrounded = false; updateSessionTimer(); }
+void GameStats::endSession()
+{
+    stopActiveSegment();
+    const bool counted = m_sessionActive && !m_gameId.isEmpty();
+    m_sessionActive = false;
+    m_paused = false;
+    m_backgrounded = false;
+    if (counted && canInsertSessionField(m_data, QStringLiteral("totalTimeMs")))
+        m_data.insert(QStringLiteral("totalTimeMs"), saturatingAdd(totalTimeMs(), m_activeNs / 1000000));
+    m_activeNs = 0;
+    if (counted) { persist(); emit changed(); }
+}

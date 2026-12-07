@@ -189,6 +189,7 @@ bool GameSave::save() { return save(QStringLiteral("autosave")); }
 
 bool GameSave::save(const QString &slot)
 {
+    if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
     if (path.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
@@ -225,7 +226,10 @@ bool GameSave::applyMigrations(QVariantMap &payload, int &version)
     while (version < targetVersion) {
         if (!m_migrations.contains(version)) { setError(QStringLiteral("Missing save migration from schema %1.").arg(version)); return false; }
         const Migration migration = m_migrations.value(version);
-        if (migration.to <= version || !migration.callback.isCallable()) { setError(QStringLiteral("Invalid save migration.")); return false; }
+        if (migration.to <= version || migration.to > targetVersion || !migration.callback.isCallable()) {
+            setError(QStringLiteral("Invalid save migration from schema %1 to %2 (target %3).").arg(version).arg(migration.to).arg(targetVersion));
+            return false;
+        }
         if (!m_engine) { setError(QStringLiteral("Save migration has no JavaScript engine.")); return false; }
         QJSValueList args; args << m_engine->toScriptValue(payload);
         const QJSValue output = migration.callback.call(args);
@@ -247,6 +251,7 @@ bool GameSave::load() { return load(QStringLiteral("autosave")); }
 
 bool GameSave::load(const QString &slot)
 {
+    if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString primary = slotPath(slot);
     if (primary.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
@@ -283,6 +288,7 @@ bool GameSave::load(const QString &slot)
 
 bool GameSave::createSlot(const QString &slot)
 {
+    if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
     if (path.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
@@ -297,6 +303,7 @@ bool GameSave::createSlot(const QString &slot)
 
 bool GameSave::deleteSlot(const QString &slot)
 {
+    if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString primary = slotPath(slot);
     if (primary.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
@@ -357,6 +364,7 @@ bool GameSave::forceSave(const QString &slot)
 
 bool GameSave::restoreBackup(const QString &slot)
 {
+    if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString bak = backupPath(slot); const QString primary = slotPath(slot);
     ReadResult backup = readFile(bak);
