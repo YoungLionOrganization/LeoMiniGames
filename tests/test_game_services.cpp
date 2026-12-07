@@ -68,6 +68,30 @@ int main(int argc, char **argv) {
         i18n.setLanguage(malformed);
         check(i18n.language()=="en" && i18n.text("default")=="english", "invalid or unsupported locale never becomes a resource path");
     }
+    GameI18n bounded;
+    bounded.activate("cache_fixture","en",{"aa","ab","ac","ad","ae","af","zz","xy","en"});
+    for (const QString &code : {QStringLiteral("aa"),QStringLiteral("ab"),QStringLiteral("ac"),QStringLiteral("ad"),QStringLiteral("ae"),QStringLiteral("af")}) {
+        bounded.setLanguage(code);
+        check(bounded.text("ok")=="large bundle","large locale remains readable");
+        check(bounded.cachedLocaleBytes()<=4*1024*1024 && bounded.cachedLocaleCount()<=16,"locale cache stays within aggregate budget");
+    }
+    check(bounded.cachedLocaleCount()<6,"large locales evicted by byte budget");
+    bounded.setLanguage("aa");
+    check(bounded.text("ok")=="large bundle","evicted locale reloads");
+    bounded.setLanguage("zz");
+    check(bounded.text("fallback")=="English fallback" && bounded.localeIssue("zz")=="malformed","malformed bundle falls back with diagnostic");
+    const auto issues=bounded.localeIssueCount();
+    for(int i=0;i<10;++i) check(bounded.text("fallback")=="English fallback","malformed bundle negative cache preserves fallback");
+    check(bounded.localeIssueCount()==issues,"repeated parse failure diagnostic deduplicated");
+    bounded.setLanguage("xy");
+    check(bounded.text("fallback")=="English fallback" && bounded.localeIssue("xy")=="missing","missing declared bundle diagnosed");
+    for(int i=0;i<30;++i){
+        bounded.setLanguage(QStringLiteral("q%1").arg(QChar('a'+i%26)));
+        bounded.text("fallback");
+        check(bounded.cachedLocaleCount()<=16,"negative cache entry count bounded");
+    }
+    bounded.activate("other_fixture","en",{"en"});
+    check(bounded.cachedLocaleBytes()==0 && bounded.cachedLocaleCount()==0 && bounded.localeIssueCount()==0,"activation retires cache and diagnostics");
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");
