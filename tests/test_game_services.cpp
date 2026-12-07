@@ -41,6 +41,21 @@ int main(int argc, char **argv) {
     check(i18n.format("missing", arguments, "%1 / %10 / %{name} / {%name} / 50% / %99")
           == QStringLiteral("%10 / ten / %{name} / %{name} / 50% / %99"),
           "translation substitutions are single-pass and preserve unmatched tokens");
+    qint64 fakeNs = 0;
+    GameClock fractional(nullptr, [&fakeNs] { return fakeNs; });
+    fractional.setTimeScale(0.25);
+    for (int i = 0; i < 1000; ++i) {
+        fakeNs += 1000000;
+        fractional.pause();
+        fakeNs += 5000000;
+        fractional.resume();
+        fractional.setTimeScale(0.5);
+        fakeNs += 1000000;
+        fractional.setTimeScale(0.25);
+    }
+    check(fractional.elapsedMs() == 750, "fractional clock segments accumulate without paused time");
+    fractional.reset();
+    check(fractional.elapsedMs() == 0 && fractional.timeScale() == 1.0, "clock reset clears fractional time");
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");
