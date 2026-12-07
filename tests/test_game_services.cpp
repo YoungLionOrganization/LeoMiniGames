@@ -4,6 +4,7 @@
 #include "core/GameStats.h"
 #include "core/GameClock.h"
 #include "core/GameRandom.h"
+#include "core/GameI18n.h"
 #include "core/GameInput.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -35,6 +36,11 @@ int main(int argc, char **argv) {
     check(wideRangeCorrect, "full-width RNG and reversed endpoints preserve deterministic state");
     check(rng.nextInt(std::numeric_limits<int>::min(), std::numeric_limits<int>::min()) == std::numeric_limits<int>::min(), "minimum singleton range");
     check(rng.nextInt(std::numeric_limits<int>::max(), std::numeric_limits<int>::max()) == std::numeric_limits<int>::max(), "maximum singleton range");
+    GameI18n i18n;
+    const QVariantMap arguments{{"1", "%10"}, {"10", "ten"}, {"name", "%{name}"}};
+    check(i18n.format("missing", arguments, "%1 / %10 / %{name} / {%name} / 50% / %99")
+          == QStringLiteral("%10 / ten / %{name} / %{name} / 50% / %99"),
+          "translation substitutions are single-pass and preserve unmatched tokens");
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");
