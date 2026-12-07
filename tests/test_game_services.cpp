@@ -81,6 +81,32 @@ int main(int argc, char **argv) {
     check(stats.gamesPlayed()==1,"repeated session start counts once");
     check(stats.totalTimeMs()>=20,"repeated session start preserves elapsed time");
     stats.endSession();check(stats.gamesPlayed()==1,"repeated session end is idempotent");
+    GameStats activeOnly(&paths); activeOnly.activate("active_time");
+    QElapsedTimer wall; wall.start();
+    activeOnly.startSession();
+    QThread::msleep(20);
+    activeOnly.pauseSession();
+    const qint64 pausedAt = wall.elapsed();
+    activeOnly.backgroundSession(); activeOnly.pauseSession();
+    QThread::msleep(80);
+    activeOnly.foregroundSession(); // Still paused.
+    QThread::msleep(80);
+    activeOnly.backgroundSession();
+    activeOnly.resumeSession(); // Still backgrounded.
+    QThread::msleep(80);
+    const qint64 resumedAt = wall.elapsed();
+    activeOnly.foregroundSession(); activeOnly.foregroundSession();
+    activeOnly.startSession();
+    QThread::msleep(20);
+    activeOnly.pauseSession();
+    const qint64 stoppedAt = wall.elapsed();
+    QThread::msleep(80);
+    activeOnly.endSession(); activeOnly.endSession();
+    const qint64 expectedActive = pausedAt + stoppedAt - resumedAt;
+    check(activeOnly.gamesPlayed()==1, "paused/background transitions do not count new sessions");
+    check(qAbs(activeOnly.totalTimeMs()-expectedActive)<=5, "only active foreground unpaused segments are counted");
+    GameStats activeReopened(&paths); activeReopened.activate("active_time");
+    check(activeReopened.totalTimeMs()==activeOnly.totalTimeMs(), "active time is persisted at close");
     QVariantMap fullMetrics;
     for(int i=0;i<4096;++i)fullMetrics.insert(QStringLiteral("counter/metric%1").arg(i),i);
     const QString fullDirectory=paths.saves()+"/full_stats";check(QDir().mkpath(fullDirectory),"full stats fixture directory");

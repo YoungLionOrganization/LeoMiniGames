@@ -246,6 +246,10 @@ int main(int argc, char *argv[])
     QObject::connect(&theme, &ThemeManager::errorOccurred, &diagnostics, [&diagnostics](const QString &message) { diagnostics.log(QStringLiteral("theme"), message, QStringLiteral("ThemeManager"), 0); });
 
     QObject::connect(&lifecycle, &GameLifecycle::started, &gameStats, &GameStats::startSession);
+    QObject::connect(&lifecycle, &GameLifecycle::paused, &gameStats, &GameStats::pauseSession);
+    QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameStats, &GameStats::resumeSession);
+    QObject::connect(&lifecycle, &GameLifecycle::backgrounded, &gameStats, &GameStats::backgroundSession);
+    QObject::connect(&lifecycle, &GameLifecycle::foregrounded, &gameStats, &GameStats::foregroundSession);
     QObject::connect(&lifecycle, &GameLifecycle::started, &gameClock, &GameClock::reset);
     QObject::connect(&lifecycle, &GameLifecycle::paused, &gameClock, &GameClock::pause);
     QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameClock, &GameClock::resume);
