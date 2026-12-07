@@ -30,6 +30,50 @@ ApplicationWindow {
         Qt.quit()
     }
 
+    onClosing: function(event) {
+        event.accepted = App.requestCloseGame()
+    }
+
+    Dialog {
+        id: saveFailure
+        anchors.centerIn: parent
+        width: Math.min(window.width - 24, 440)
+        modal: true
+        title: qsTr("Game progress could not be saved")
+        closePolicy: Popup.NoAutoClose
+        property string reason: ""
+        contentItem: Column {
+            spacing: 12
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: saveFailure.reason
+            }
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: qsTr("The game is still open. Free disk space or check storage permissions, then retry. Discarding may lose recent progress.")
+            }
+        }
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Keep playing")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                onClicked: saveFailure.close()
+            }
+            Button {
+                text: qsTr("Retry")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: { saveFailure.close(); App.requestCloseGame() }
+            }
+            Button {
+                text: qsTr("Discard and close")
+                DialogButtonBox.buttonRole: DialogButtonBox.DestructiveRole
+                onClicked: { saveFailure.close(); App.discardAndCloseGame() }
+            }
+        }
+    }
+
     palette.window: Constants.background
     palette.windowText: Constants.text
     palette.button: Constants.buttonBackgroundNormal
@@ -129,6 +173,7 @@ ApplicationWindow {
 
     Connections {
         target: App
+        function onCloseBlocked(message) { saveFailure.reason = message; saveFailure.open() }
         function onGameOpened() { stack.push(gameHostComponent) }
         function onGameRetiring() { if (stack.depth > 1) stack.pop(StackView.Immediate) }
     }
