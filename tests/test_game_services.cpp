@@ -56,6 +56,18 @@ int main(int argc, char **argv) {
     check(fractional.elapsedMs() == 750, "fractional clock segments accumulate without paused time");
     fractional.reset();
     check(fractional.elapsedMs() == 0 && fractional.timeScale() == 1.0, "clock reset clears fractional time");
+    i18n.activate("locale_fixture", "en", {"sr-Latn-RS","sr-Latn","sr-RS","sr","zh-Hant-HK","zh-Hant","zh_tw","pt-BR","en"});
+    i18n.setLanguage("sr-Latn-RS");
+    check(i18n.language()=="sr_latn_rs" && i18n.text("exact")=="serbian exact", "script-region locale retained");
+    check(i18n.text("script")=="latin script" && i18n.text("region")=="serbian region" && i18n.text("base")=="serbian base", "script, region and base fallback order");
+    i18n.setLanguage("zh-Hant-HK");
+    check(i18n.text("exact")=="hong kong" && i18n.text("script")=="traditional script" && i18n.text("legacy")=="traditional legacy", "Chinese exact, script and legacy bundle fallback");
+    i18n.setLanguage("pt-BR");
+    check(i18n.text("exact")=="brazil" && i18n.text("default")=="english", "region and default locale fallback");
+    for (const QString &malformed : {QStringLiteral("../sr"), QStringLiteral("sr__rs"), QStringLiteral("zh/evil"), QStringLiteral("sr-Latn-RS-x-private")}) {
+        i18n.setLanguage(malformed);
+        check(i18n.language()=="en" && i18n.text("default")=="english", "invalid or unsupported locale never becomes a resource path");
+    }
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");

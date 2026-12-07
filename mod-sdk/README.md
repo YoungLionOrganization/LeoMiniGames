@@ -31,3 +31,7 @@ Omit version fields to use legacy defaults (target 0.6, minimum 0.5). Explicit A
 ### Save migration safety
 
 Migration callbacks must return a plain map, advance the schema monotonically and never exceed the manifest's target save version. During a migration, nested loads, backup restores, slot creation/deletion and explicit or automatic commits are rejected. A failed migration leaves the original primary and backup intact; inspect `Save.lastError` and retry with a valid migration.
+
+### Game locale lookup
+
+Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.
