@@ -82,6 +82,27 @@ int main(int argc,char **argv) {
     updates.checkForUpdatesAutomatically();
     check(network.requests == ++requests, "clock rollback cannot suppress automatic check");
     updates.clearResult();
+    const auto completeOptional = [&](const QJsonValue &downloadField, const QJsonValue &maintenanceField) {
+        updates.checkForUpdates();
+        network.last->complete(QJsonDocument(QJsonObject{{"ok",true},{"data",QJsonObject{
+            {"schema",1},{"provider_contract","leominigames-update-v1"},
+            {"release",QJsonObject{{"version","0.7.4"},{"page_url",page.toString()}}},
+            {"download",downloadField},{"maintenance_repository_url",maintenanceField}
+        }}}).toJson());
+    };
+    completeOptional(QJsonObject{{"url",""}}, QJsonValue(QJsonValue::Null));
+    check(updates.updateAvailable() && updates.downloadUrl().isEmpty(), "empty and null URLs are explicitly absent");
+    completeOptional(QJsonObject{{"url",download.toString()}}, page.toString());
+    check(updates.updateAvailable() && updates.downloadUrl() == download, "trusted optional URLs accepted");
+    for (const QJsonValue &invalid : {QJsonValue("https://["), QJsonValue("https://leominigames.younglion.xyz/updates/%ZZ"),
+                                    QJsonValue("https://example.org/updates/release"), QJsonValue(42), QJsonValue(" ")}) {
+        completeOptional(QJsonObject{{"url",invalid}}, QJsonValue(QJsonValue::Null));
+        check(!updates.updateAvailable() && updates.status() == "error", "invalid download URL rejects metadata");
+        completeOptional(QJsonObject{}, invalid);
+        check(!updates.updateAvailable() && updates.status() == "error", "invalid maintenance URL rejects metadata");
+    }
+    completeOptional(QJsonValue(42), QJsonValue(QJsonValue::Null));
+    check(!updates.updateAvailable() && updates.status() == "error", "non-object download descriptor rejected");
     QDesktopServices::unsetUrlHandler("https");
     qInfo()<<checks<<"update navigation assertions,"<<failures<<"failures";return failures?1:0;
 }
