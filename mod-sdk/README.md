@@ -24,6 +24,18 @@ Files explicitly carrying `LicenseRef-YoungLion-LMG-SDK-1.0` may be used under t
 
 Publishing through YoungLion is governed separately by `../docs/YOUNGLION_DEVELOPER_PUBLISHER_TERMS_1.0.md`. Native/L3 access additionally requires `../docs/NATIVE_L3_PUBLISHER_ADDENDUM_1.0.md`; a manifest or copyright license cannot self-grant Official/Verified/Native status.
 
+### API version declarations
+
+Omit version fields to use legacy defaults (target 0.6, minimum 0.5). Explicit API versions must be complete numeric 0.5/0.6/0.7 tokens, optionally with a patch component. The target cannot exceed host API 0.7, and the minimum cannot exceed the target. Empty, null, non-string, partial and suffixed declarations are rejected rather than silently treated as legacy.
+
+### Save migration safety
+
+Migration callbacks must return a plain map, advance the schema monotonically and never exceed the manifest's target save version. During a migration, nested loads, backup restores, slot creation/deletion and explicit or automatic commits are rejected. A failed migration leaves the original primary and backup intact; inspect `Save.lastError` and retry with a valid migration.
+
+### Game locale lookup
+
+Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.
+
 ### Input source ownership
 
 Existing `GameInput.press()`, `release()` and `setValue()` calls retain their legacy logical source. Physical keys are tracked independently. Host controls can use `setSourceValue(QObject*, action, value)` and `releaseSource(QObject*)` to isolate their contributions; destroying the source also clears its actions. The strongest absolute value wins (positive wins equal-magnitude ties); release is emitted only when the final contribution disappears. Zero and non-finite values release the calling source. Joystick disable, hide, remapping and destruction clear its own axes without clearing other controls; visual-only joystick mode does not inject actions.

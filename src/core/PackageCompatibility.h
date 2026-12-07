@@ -15,6 +15,11 @@ inline QString error(const QJsonObject &manifest) {
         if (!value.isString() || value.toString().isEmpty()) return QStringLiteral("Required capability must be a nonempty string.");
         required.append(value.toString());
     }
+    for (const QString &field : {QStringLiteral("api_version"), QStringLiteral("min_api_version"), QStringLiteral("min_app_version")}) {
+        const QJsonValue value = manifest.value(field);
+        if (!value.isUndefined() && (!value.isString() || value.toString().isEmpty()))
+            return QStringLiteral("Invalid version field: %1").arg(field);
+    }
     GameRuntime runtime;
     const auto compatibility = runtime.checkCompatibility(manifest.value(QStringLiteral("api_version")).toString(), manifest.value(QStringLiteral("min_api_version")).toString(), required);
     if (!compatibility.value(QStringLiteral("ok")).toBool()) return compatibility.value(QStringLiteral("error")).toString();

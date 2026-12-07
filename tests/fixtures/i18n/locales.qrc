@@ -1,0 +1,13 @@
+<RCC>
+  <qresource prefix="/mods/locale_fixture/i18n">
+    <file>sr_latn_rs.json</file>
+    <file>sr_latn.json</file>
+    <file>sr_rs.json</file>
+    <file>sr.json</file>
+    <file>zh_hant_hk.json</file>
+    <file>zh_hant.json</file>
+    <file>zh_tw.json</file>
+    <file>pt_br.json</file>
+    <file>en.json</file>
+  </qresource>
+</RCC>

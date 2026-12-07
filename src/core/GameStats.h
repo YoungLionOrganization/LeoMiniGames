@@ -26,8 +26,18 @@ public:
     void activate(const QString &gameId);
     void startSession();
     void endSession();
+    void pauseSession();
+    void resumeSession();
+    void backgroundSession();
+    void foregroundSession();
 signals: void changed();
 private:
     QString path() const; void load(); void persist() const;
+    void updateSessionTimer();
+    void stopActiveSegment();
     AppPaths *m_paths = nullptr; QString m_gameId; QVariantMap m_data; QElapsedTimer m_session;
+    qint64 m_activeNs = 0;
+    bool m_sessionActive = false;
+    bool m_paused = false;
+    bool m_backgrounded = false;
 };
