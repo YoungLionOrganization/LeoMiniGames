@@ -5,6 +5,16 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(lmgI18nLog, "lmg.i18n")
+namespace {
+constexpr qint64 kMaxLocaleFileBytes = 2 * 1024 * 1024;
+constexpr qint64 kMaxLocaleCacheBytes = 4 * 1024 * 1024;
+constexpr qsizetype kMaxCachedLocales = 16;
+constexpr qsizetype kMaxLocaleIssues = 128;
+constexpr qint64 kCacheEntryOverhead = 256;
+}
 
 GameI18n::GameI18n(QObject *parent) : QObject(parent) {}
 QString GameI18n::gameId() const { return m_gameId; }
@@ -28,26 +38,78 @@ QString GameI18n::normalized(const QString &locale) const
     return v.size() <= 64 && safe.match(v).hasMatch() ? v : QStringLiteral("en");
 }
 
-QVariantMap GameI18n::loadLocale(const QString &locale) const
+void GameI18n::clearCache()
+{
+    m_cache.clear();
+    m_lru.clear();
+    m_cacheBytes = 0;
+    m_localeIssues.clear();
+}
+
+QString GameI18n::localeIssue(const QString &locale) const
+{
+    return m_localeIssues.value(normalized(locale));
+}
+
+void GameI18n::recordLocaleIssue(const QString &code, const QString &reason) const
+{
+    if (m_localeIssues.contains(code) || m_localeIssues.size() >= kMaxLocaleIssues) return;
+    m_localeIssues.insert(code, reason);
+    qCWarning(lmgI18nLog).noquote() << "locale_bundle" << "game=" << m_gameId
+                                   << "locale=" << code << "reason=" << reason;
+}
+
+QJsonObject GameI18n::loadLocale(const QString &locale) const
 {
     const QString code = normalized(locale);
-    if (m_cache.contains(code))
-        return m_cache.value(code);
-    QVariantMap map;
-    if (!m_gameId.isEmpty()) {
-        QFile file(QStringLiteral(":/mods/%1/i18n/%2.json").arg(m_gameId, code));
-        if (file.open(QIODevice::ReadOnly)) {
+    const auto cached = m_cache.constFind(code);
+    if (cached != m_cache.cend()) {
+        m_lru.removeAll(code);
+        m_lru.append(code);
+        return cached->object;
+    }
+    if (m_gameId.isEmpty()) return {};
+    QJsonObject object;
+    QString issue;
+    qint64 weight = kCacheEntryOverhead;
+    QFile file(QStringLiteral(":/mods/%1/i18n/%2.json").arg(m_gameId, code));
+    if (!file.exists()) {
+        // Missing intermediate fallback candidates are expected. Report missing
+        // declared or explicitly selected/default bundles, not every fallback.
+        if (m_locales.contains(code) || code == m_language || code == m_defaultLocale)
+            issue = QStringLiteral("missing");
+    } else if (!file.open(QIODevice::ReadOnly)) {
+        issue = QStringLiteral("unreadable");
+    } else {
+        const QByteArray bytes = file.read(kMaxLocaleFileBytes + 1);
+        if (bytes.size() > kMaxLocaleFileBytes) {
+            issue = QStringLiteral("oversized");
+        } else if (file.error() != QFileDevice::NoError) {
+            issue = QStringLiteral("unreadable");
+        } else {
             QJsonParseError error;
-            const QByteArray bytes = file.read(2 * 1024 * 1024 + 1);
-            if (bytes.size() <= 2 * 1024 * 1024) {
-                const QJsonDocument doc = QJsonDocument::fromJson(bytes, &error);
-                if (error.error == QJsonParseError::NoError && doc.isObject())
-                    map = doc.object().toVariantMap();
+            const QJsonDocument doc = QJsonDocument::fromJson(bytes, &error);
+            if (error.error != QJsonParseError::NoError || !doc.isObject()) {
+                issue = QStringLiteral("malformed");
+            } else {
+                object = doc.object();
+                // Retain compact, implicitly shared JSON rather than expanding
+                // every translation to a QVariantMap. Budget serialized input
+                // bytes plus entry overhead; this is not exact heap accounting.
+                weight += bytes.size();
             }
         }
     }
-    m_cache.insert(code, map);
-    return map;
+    while (!m_lru.isEmpty() &&
+           (m_cache.size() >= kMaxCachedLocales || m_cacheBytes + weight > kMaxLocaleCacheBytes)) {
+        const QString victim = m_lru.takeFirst();
+        m_cacheBytes -= m_cache.take(victim).bytes;
+    }
+    m_cache.insert(code, CacheEntry{object, weight});
+    m_cacheBytes += weight;
+    m_lru.append(code);
+    if (!issue.isEmpty()) recordLocaleIssue(code, issue);
+    return object;
 }
 
 QStringList GameI18n::fallbackChain() const
@@ -94,10 +156,12 @@ QVariant GameI18n::lookup(const QString &key) const
     if (key.isEmpty())
         return QVariant();
     for (const QString &locale : fallbackChain()) {
-        const QVariantMap map = loadLocale(locale);
+        const QJsonObject map = loadLocale(locale);
         const auto it = map.constFind(key);
-        if (it != map.constEnd() && it.value().isValid())
-            return it.value();
+        if (it != map.constEnd()) {
+            const QVariant value = it.value().toVariant();
+            if (value.isValid()) return value;
+        }
     }
     return QVariant();
 }
@@ -202,7 +266,7 @@ void GameI18n::activate(const QString &gameId, const QString &defaultLocale, con
     m_gameId = gameId;
     m_defaultLocale = normalizedDefault;
     m_locales = normalizedLocales;
-    m_cache.clear();
+    clearCache();
     if (different)
         emit changed();
 }
@@ -213,7 +277,6 @@ void GameI18n::setLanguage(const QString &language)
     if (m_language == value)
         return;
     m_language = value;
-    m_cache.clear();
     emit languageChanged();
     emit changed();
 }
