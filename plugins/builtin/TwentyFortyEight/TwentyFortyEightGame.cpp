@@ -22,7 +22,7 @@ TwentyFortyEightGame::TwentyFortyEightGame(QObject *parent) : BuiltinGame(parent
     GameLocalStats::migrateLegacy(QStringLiteral("2048"), {
         {QStringLiteral("games/2048/bestScore"), QStringLiteral("high/default")}
     });
-    m_bestScore = static_cast<int>(qBound<qint64>(0, GameLocalStats::value(QStringLiteral("2048"), QStringLiteral("high/default"), 0).toLongLong(), BuiltinState::maxCounter()));
+    m_bestScore = static_cast<int>(qBound(qint64(0), qint64(GameLocalStats::value(QStringLiteral("2048"), QStringLiteral("high/default"), 0).toLongLong()), qint64(BuiltinState::maxCounter())));
     reset();
 }
 
