@@ -23,3 +23,7 @@ Package licensing is separate from developer trust/capability. The LeoMiniGames 
 Files explicitly carrying `LicenseRef-YoungLion-LMG-SDK-1.0` may be used under the dedicated SDK terms in `../licenses/YOUNGLION_LMG_SDK_LICENSE_1.0.txt`. Eligible proprietary Publisher Packages may use `LicenseRef-YoungLion-Publisher-Package-1.0` (`../licenses/YOUNGLION_PACKAGE_LICENSE_1.0.txt`) or another package license accepted by Platform policy.
 
 Publishing through YoungLion is governed separately by `../docs/YOUNGLION_DEVELOPER_PUBLISHER_TERMS_1.0.md`. Native/L3 access additionally requires `../docs/NATIVE_L3_PUBLISHER_ADDENDUM_1.0.md`; a manifest or copyright license cannot self-grant Official/Verified/Native status.
+
+### API version declarations
+
+Omit version fields to use legacy defaults (target 0.6, minimum 0.5). Explicit API versions must be complete numeric 0.5/0.6/0.7 tokens, optionally with a patch component. The target cannot exceed host API 0.7, and the minimum cannot exceed the target. Empty, null, non-string, partial and suffixed declarations are rejected rather than silently treated as legacy.
