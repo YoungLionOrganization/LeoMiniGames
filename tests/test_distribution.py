@@ -38,6 +38,60 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dist.load_metadata("v0.7.5")
 
+    def test_store_assets_classify_platform_and_architecture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix, platform, arch, fmt in [
+                ("Windows-x86_64-AVX2-Setup.exe", "Windows", "x86_64-avx2", "EXE"),
+                ("Android-arm64-v8a.apk", "Android", "arm64-v8a", "APK"),
+                ("Debian-13-arm64.deb", "Linux", "arm64", "DEB"),
+                ("macOS-universal.dmg", "macOS", "universal", "DMG"),
+                ("Arch-x86_64.pkg.tar.zst", "Linux", "x86_64", "Pacman"),
+            ]:
+                path = Path(tmp) / ("LeoMiniGames-v0.7.5-" + suffix)
+                path.write_bytes(b"fixture")
+                item = dist.store_file(path, "v0.7.5", "https://packages.younglion.xyz")
+                self.assertEqual((item["platform"], item["arch"], item["format"]), (platform, arch, fmt))
+                self.assertEqual(item["size"], 7)
+                self.assertTrue(item["url"].endswith("/downloads/" + path.name))
+
+    def test_store_publish_never_replaces_editorial_metadata_or_downgrades(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}):
+            assets = Path(tmp)
+            name = "LeoMiniGames-v0.7.5-Android-x86.apk"
+            (assets / name).write_bytes(b"fixture")
+            info = dist.inspect_asset(assets / name)
+            calls = []
+            class Bucket:
+                name = "younglion-packages"
+                def __init__(self):
+                    self.previous = None
+                def request(self, op, key, *args, **kwargs):
+                    calls.append((op, key, args))
+                    if key != dist.STORE_KEY:
+                        self.assert_asset = key.endswith("/downloads/" + name)
+                        return {"ContentLength": info["size"], "Metadata": {"sha256": info["sha256"]}}
+                    if op == "head-object":
+                        return None if self.previous is None else {"ContentLength": 100, "ETag": '"fixture"'}
+                    if op == "get-object":
+                        Path(args[-1]).write_text(json.dumps(self.previous))
+                        return {}
+                    if op == "put-object":
+                        self.previous = json.loads(Path(args[args.index("--body")+1]).read_text())
+                        return {}
+                    raise AssertionError(op)
+            bucket = Bucket()
+            release = {"tag_name": "v0.7.5", "draft": False, "prerelease": False,
+                       "published_at": "2026-12-03T10:00:00Z"}
+            with patch.object(dist, "api", return_value=release):
+                dist.publish_store(bucket, "v0.7.5", assets, {name}, "a"*40, "https://packages.younglion.xyz")
+                self.assertEqual(bucket.previous["files"][0]["sha256"], info["sha256"])
+                self.assertIn("--if-none-match", calls[-1][2])
+                bucket.previous["version"] = "0.8.0"
+                calls.clear()
+                dist.publish_store(bucket, "v0.7.5", assets, {name}, "a"*40, "https://packages.younglion.xyz")
+                self.assertFalse(any(op == "put-object" for op, _, _ in calls))
+            self.assertTrue(all("metadata.json" not in key for _, key, _ in calls))
+
     def test_wrong_remote_tag_and_asset_set_fail_before_download(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}):
             out = Path(tmp) / "assets"
