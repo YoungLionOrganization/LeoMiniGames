@@ -279,19 +279,30 @@ void UpdateService::parseGatewayResponse(const QByteArray &payload, const QStrin
     const SemVer localVersion = parseSemVer(currentVersion());
     const SemVer remoteVersion = parseSemVer(remoteVersionText);
     const QUrl releaseUrl(release.value(QStringLiteral("page_url")).toString());
-    const QJsonObject download = data.value(QStringLiteral("download")).toObject();
-    const QUrl downloadUrl(download.value(QStringLiteral("url")).toString());
-    const QUrl maintenanceUrl(data.value(QStringLiteral("maintenance_repository_url")).toString());
+    const QJsonValue downloadValue = data.value(QStringLiteral("download"));
+    const QJsonObject download = downloadValue.toObject();
+    const QJsonValue downloadField = download.value(QStringLiteral("url"));
+    const QJsonValue maintenanceField = data.value(QStringLiteral("maintenance_repository_url"));
+    const QUrl downloadUrl(downloadField.toString(), QUrl::StrictMode);
+    const QUrl maintenanceUrl(maintenanceField.toString(), QUrl::StrictMode);
+    const auto validOptionalUrl = [](const QJsonValue &field, const QUrl &url) {
+        if (field.isUndefined() || field.isNull())
+            return true;
+        if (!field.isString())
+            return false;
+        return field.toString().isEmpty() || UpdateService::isAllowedUpdateUrl(url);
+    };
 
     if (!localVersion.valid || !remoteVersion.valid || !isAllowedUpdateUrl(releaseUrl)) {
         finishWithError(tr("The release metadata failed validation."));
         return;
     }
-    if (downloadUrl.isValid() && !downloadUrl.isEmpty() && !isAllowedUpdateUrl(downloadUrl)) {
+    if ((!downloadValue.isUndefined() && !downloadValue.isNull() && !downloadValue.isObject())
+        || !validOptionalUrl(downloadField, downloadUrl)) {
         finishWithError(tr("The update download URL failed validation."));
         return;
     }
-    if (maintenanceUrl.isValid() && !maintenanceUrl.isEmpty() && !isAllowedUpdateUrl(maintenanceUrl)) {
+    if (!validOptionalUrl(maintenanceField, maintenanceUrl)) {
         finishWithError(tr("The maintenance repository URL failed validation."));
         return;
     }
