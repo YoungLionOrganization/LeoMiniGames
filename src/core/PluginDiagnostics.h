@@ -25,4 +25,5 @@ signals:void lastErrorChanged();void recordsChanged();void diagnostic(const QStr
 private:
     QString logPath() const; QString suggestionFor(const QString &message) const; void rotateIfNeeded() const;
     QString m_gameId,m_version,m_source,m_lastError; QVariantList m_records;
+    qint64 m_recordBytes=0;
 };
