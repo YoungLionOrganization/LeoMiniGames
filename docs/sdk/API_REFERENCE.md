@@ -91,6 +91,7 @@ Signals:
 
 - `void gameChanged()`
 - `void valueChanged(const QString &key, const QVariant &value)`
+- `void writeRejected(const QString &key, const QString &reason)`
 
 ## `GameAudio`
 
