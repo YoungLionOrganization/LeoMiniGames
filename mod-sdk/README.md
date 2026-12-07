@@ -23,3 +23,7 @@ Package licensing is separate from developer trust/capability. The LeoMiniGames 
 Files explicitly carrying `LicenseRef-YoungLion-LMG-SDK-1.0` may be used under the dedicated SDK terms in `../licenses/YOUNGLION_LMG_SDK_LICENSE_1.0.txt`. Eligible proprietary Publisher Packages may use `LicenseRef-YoungLion-Publisher-Package-1.0` (`../licenses/YOUNGLION_PACKAGE_LICENSE_1.0.txt`) or another package license accepted by Platform policy.
 
 Publishing through YoungLion is governed separately by `../docs/YOUNGLION_DEVELOPER_PUBLISHER_TERMS_1.0.md`. Native/L3 access additionally requires `../docs/NATIVE_L3_PUBLISHER_ADDENDUM_1.0.md`; a manifest or copyright license cannot self-grant Official/Verified/Native status.
+
+### Input source ownership
+
+Existing `GameInput.press()`, `release()` and `setValue()` calls retain their legacy logical source. Physical keys are tracked independently. Host controls can use `setSourceValue(QObject*, action, value)` and `releaseSource(QObject*)` to isolate their contributions; destroying the source also clears its actions. The strongest absolute value wins (positive wins equal-magnitude ties); release is emitted only when the final contribution disappears. Zero and non-finite values release the calling source. Joystick disable, hide, remapping and destruction clear its own axes without clearing other controls; visual-only joystick mode does not inject actions.

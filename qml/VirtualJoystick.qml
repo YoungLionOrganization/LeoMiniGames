@@ -37,7 +37,17 @@ Item {
 
     readonly property real maximumTravel: Math.max(Constants.spaceNone, (Math.min(width, height) - knob.width) * Constants.ratio50)
 
+    property int axisGeneration: 0
+    onInputEnabledChanged: resetAxes()
+    onEnabledChanged: if (!enabled) resetAxes()
+    onVisibleChanged: if (!visible) resetAxes()
+    onHorizontalActionChanged: resetAxes()
+    onVerticalActionChanged: resetAxes()
+
     function updateAxes(px, py) {
+        if (!root.enabled || !root.visible)
+            return
+        const generation = ++root.axisGeneration
         const cx = root.width * Constants.ratio50
         const cy = root.height * Constants.ratio50
         const dx = px - cx
@@ -51,24 +61,31 @@ Item {
         knob.axisX = Math.abs(nx) < dead ? Constants.ratio0 : nx
         knob.axisY = Math.abs(ny) < dead ? Constants.ratio0 : ny
         if (root.inputEnabled) {
-            GameInput.setValue(root.horizontalAction, knob.axisX)
-            GameInput.setValue(root.verticalAction, knob.axisY)
+            GameInput.setSourceValue(root, root.horizontalAction, knob.axisX)
+            if (root.axisGeneration !== generation)
+                return
+            GameInput.setSourceValue(root, root.verticalAction, knob.axisY)
         }
-        root.moved(knob.axisX, knob.axisY)
+        if (root.axisGeneration === generation)
+            root.moved(knob.axisX, knob.axisY)
     }
 
     function resetAxes() {
+        if (!knob)
+            return
+        const generation = ++root.axisGeneration
+        const changed = knob.axisX !== Constants.ratio0 || knob.axisY !== Constants.ratio0
         knob.axisX = Constants.ratio0
         knob.axisY = Constants.ratio0
-        if (root.inputEnabled) {
-            GameInput.release(root.horizontalAction)
-            GameInput.release(root.verticalAction)
-        }
-        root.moved(Constants.ratio0, Constants.ratio0)
+        // Unconditional source cleanup also works after inputEnabled becomes false.
+        GameInput.releaseSource(root)
+        if (changed && root.axisGeneration === generation)
+            root.moved(Constants.ratio0, Constants.ratio0)
     }
 
     MouseArea {
         anchors.fill: parent
+        enabled: root.enabled && root.visible
         preventStealing: true
         onPressed: mouse => root.updateAxes(mouse.x, mouse.y)
         onPositionChanged: mouse => { if (pressed) root.updateAxes(mouse.x, mouse.y) }
