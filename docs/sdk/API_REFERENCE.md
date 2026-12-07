@@ -138,6 +138,8 @@ Methods:
 - `void press(const QString &action, qreal value)`
 - `void release(const QString &action)`
 - `void setValue(const QString &action, qreal value)`
+- `void setSourceValue(QObject *source, const QString &action, qreal value)`
+- `void releaseSource(QObject *source)`
 - `bool isPressed(const QString &action) const`
 - `qreal value(const QString &action) const`
 - `bool handleKey(int key, quint32 nativeScanCode, const QString &text, bool pressed, bool autoRepeat = false)`
