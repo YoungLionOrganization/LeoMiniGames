@@ -116,6 +116,8 @@ int main(int argc, char **argv) {
     migrationProbe.onSwitch=[&]{
         during.set("coins",31);
         check(!during.forceSave()&&!during.autosave(),"automatic writes blocked during migration");
+        check(!during.save() && !during.createSlot("new") && !during.deleteSlot("old") &&
+              !during.load("old") && !during.restoreBackup("old"), "explicit disk mutations and nested loads blocked during migration");
         check(bytes(duringPath)==duringBefore,"migration callback preserves verified disk snapshot");
         ++blockedCallbacks;
     };
@@ -137,6 +139,16 @@ int main(int argc, char **argv) {
     check(migratingRecovery.registerMigration(1,2,engine.evaluate("(function(state){throw new Error('failed migration');})")), "failing backup migration registered");
     check(!migratingRecovery.restoreBackup("autosave"), "throwing backup migration rejected");
     check(bytes(recoveryPath)==recoveryPrimary && bytes(recoveryPath+".bak")==recoveryBackup, "throwing migration preserves both recovery files");
+    check(migratingRecovery.registerMigration(1,2,engine.evaluate("(function(state){return [1,2,3];})")), "invalid output migration registered");
+    check(!migratingRecovery.load() && !migratingRecovery.restoreBackup("autosave"), "non-map migration output rejected in load and recovery");
+    check(bytes(recoveryPath)==recoveryPrimary && bytes(recoveryPath+".bak")==recoveryBackup, "invalid migration preserves both disk files");
+    engine.evaluate("var overshootCalls = 0;");
+    check(migratingRecovery.registerMigration(1,3,engine.evaluate("(function(state){overshootCalls++;return state;})")), "overshooting migration fixture registered");
+    check(!migratingRecovery.load() && !migratingRecovery.restoreBackup("autosave"), "overshooting migration rejected in both paths");
+    check(engine.evaluate("overshootCalls").toInt()==0 && !migratingRecovery.lastError().isEmpty(), "overshooting callback not executed and error reported");
+    check(bytes(recoveryPath)==recoveryPrimary && bytes(recoveryPath+".bak")==recoveryBackup, "overshoot preserves old save and backup");
+    GameSave oldReader(&paths); oldReader.activate("recovery_game","1.0.0",1);
+    check(oldReader.load() && oldReader.get("coins").toInt()==8, "original save remains readable after rejected migrations");
     engine.evaluate("var recoveryCalls = 0;");
     check(migratingRecovery.registerMigration(1,2,engine.evaluate("(function(state){recoveryCalls++; state.coins += 10; return state;})")), "valid backup migration registered");
     check(migratingRecovery.restoreBackup("autosave"), "compatible backup restored");

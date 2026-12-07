@@ -22,13 +22,10 @@ QString GameI18n::normalized(const QString &locale) const
 {
     QString v = locale.trimmed().toLower();
     v.replace(QLatin1Char('-'), QLatin1Char('_'));
-    if (v.startsWith(QStringLiteral("zh"))) {
-        if (v.contains(QStringLiteral("tw")) || v.contains(QStringLiteral("hk")) || v.contains(QStringLiteral("hant")))
-            return QStringLiteral("zh_tw");
-        return QStringLiteral("zh_cn");
-    }
-    static const QRegularExpression safe(QStringLiteral("^[a-z]{2,3}(?:_[a-z0-9]{2,8})?$"));
-    return safe.match(v).hasMatch() ? v : QStringLiteral("en");
+    // File names use lowercase underscore-separated BCP47 language, script,
+    // region and variant subtags. Extensions/private-use are not file names.
+    static const QRegularExpression safe(QStringLiteral(R"(\A[a-z]{2,3}(?:_[a-z]{4})?(?:_(?:[a-z]{2}|[0-9]{3}))?(?:_(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*\z)"));
+    return v.size() <= 64 && safe.match(v).hasMatch() ? v : QStringLiteral("en");
 }
 
 QVariantMap GameI18n::loadLocale(const QString &locale) const
@@ -55,11 +52,32 @@ QVariantMap GameI18n::loadLocale(const QString &locale) const
 
 QStringList GameI18n::fallbackChain() const
 {
-    const QString requested = normalized(m_language);
-    const QString base = requested.section(QLatin1Char('_'), 0, 0);
-    const QString defaultCode = normalized(m_defaultLocale);
-    const QString defaultBase = defaultCode.section(QLatin1Char('_'), 0, 0);
-    QStringList chain{requested, base, defaultCode, defaultBase, QStringLiteral("en")};
+    const auto candidates = [](const QString &locale) {
+        QStringList result{locale};
+        const QStringList parts = locale.split(QLatin1Char('_'));
+        const QString language = parts.first();
+        QString script, region;
+        int index = 1;
+        if (index < parts.size() && parts[index].size() == 4 && parts[index][0].isLetter())
+            script = parts[index++];
+        if (index < parts.size() && (parts[index].size() == 2 || parts[index].size() == 3))
+            region = parts[index++];
+        const QString root = parts.mid(0, index).join(QLatin1Char('_'));
+        result << root;
+        if (!script.isEmpty()) result << language + QLatin1Char('_') + script;
+        if (!region.isEmpty()) result << language + QLatin1Char('_') + region;
+        // Historical Chinese package names remain valid fallbacks.
+        if (language == QStringLiteral("zh")) {
+            const bool traditional = script == QStringLiteral("hant")
+                || (script.isEmpty() && (region == QStringLiteral("tw") || region == QStringLiteral("hk") || region == QStringLiteral("mo")));
+            result << (traditional ? QStringLiteral("zh_tw") : QStringLiteral("zh_cn"));
+        }
+        result << language;
+        return result;
+    };
+    QStringList chain = candidates(normalized(m_language));
+    chain.append(candidates(normalized(m_defaultLocale)));
+    chain.append(QStringLiteral("en"));
     QSet<QString> seen;
     QStringList unique;
     for (const QString &locale : chain) {

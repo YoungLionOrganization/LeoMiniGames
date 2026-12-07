@@ -56,6 +56,18 @@ int main(int argc, char **argv) {
     check(fractional.elapsedMs() == 750, "fractional clock segments accumulate without paused time");
     fractional.reset();
     check(fractional.elapsedMs() == 0 && fractional.timeScale() == 1.0, "clock reset clears fractional time");
+    i18n.activate("locale_fixture", "en", {"sr-Latn-RS","sr-Latn","sr-RS","sr","zh-Hant-HK","zh-Hant","zh_tw","pt-BR","en"});
+    i18n.setLanguage("sr-Latn-RS");
+    check(i18n.language()=="sr_latn_rs" && i18n.text("exact")=="serbian exact", "script-region locale retained");
+    check(i18n.text("script")=="latin script" && i18n.text("region")=="serbian region" && i18n.text("base")=="serbian base", "script, region and base fallback order");
+    i18n.setLanguage("zh-Hant-HK");
+    check(i18n.text("exact")=="hong kong" && i18n.text("script")=="traditional script" && i18n.text("legacy")=="traditional legacy", "Chinese exact, script and legacy bundle fallback");
+    i18n.setLanguage("pt-BR");
+    check(i18n.text("exact")=="brazil" && i18n.text("default")=="english", "region and default locale fallback");
+    for (const QString &malformed : {QStringLiteral("../sr"), QStringLiteral("sr__rs"), QStringLiteral("zh/evil"), QStringLiteral("sr-Latn-RS-x-private")}) {
+        i18n.setLanguage(malformed);
+        check(i18n.language()=="en" && i18n.text("default")=="english", "invalid or unsupported locale never becomes a resource path");
+    }
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");
@@ -81,6 +93,32 @@ int main(int argc, char **argv) {
     check(stats.gamesPlayed()==1,"repeated session start counts once");
     check(stats.totalTimeMs()>=20,"repeated session start preserves elapsed time");
     stats.endSession();check(stats.gamesPlayed()==1,"repeated session end is idempotent");
+    GameStats activeOnly(&paths); activeOnly.activate("active_time");
+    QElapsedTimer wall; wall.start();
+    activeOnly.startSession();
+    QThread::msleep(20);
+    activeOnly.pauseSession();
+    const qint64 pausedAt = wall.elapsed();
+    activeOnly.backgroundSession(); activeOnly.pauseSession();
+    QThread::msleep(80);
+    activeOnly.foregroundSession(); // Still paused.
+    QThread::msleep(80);
+    activeOnly.backgroundSession();
+    activeOnly.resumeSession(); // Still backgrounded.
+    QThread::msleep(80);
+    const qint64 resumedAt = wall.elapsed();
+    activeOnly.foregroundSession(); activeOnly.foregroundSession();
+    activeOnly.startSession();
+    QThread::msleep(20);
+    activeOnly.pauseSession();
+    const qint64 stoppedAt = wall.elapsed();
+    QThread::msleep(80);
+    activeOnly.endSession(); activeOnly.endSession();
+    const qint64 expectedActive = pausedAt + stoppedAt - resumedAt;
+    check(activeOnly.gamesPlayed()==1, "paused/background transitions do not count new sessions");
+    check(qAbs(activeOnly.totalTimeMs()-expectedActive)<=5, "only active foreground unpaused segments are counted");
+    GameStats activeReopened(&paths); activeReopened.activate("active_time");
+    check(activeReopened.totalTimeMs()==activeOnly.totalTimeMs(), "active time is persisted at close");
     QVariantMap fullMetrics;
     for(int i=0;i<4096;++i)fullMetrics.insert(QStringLiteral("counter/metric%1").arg(i),i);
     const QString fullDirectory=paths.saves()+"/full_stats";check(QDir().mkpath(fullDirectory),"full stats fixture directory");
