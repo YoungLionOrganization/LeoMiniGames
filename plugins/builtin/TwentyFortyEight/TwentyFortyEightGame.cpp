@@ -7,12 +7,22 @@
 #include <QString>
 #include <vector>
 
+namespace {
+// Preserve the existing persisted snapshot bounds. The largest tile is terminal
+// for merging; score and move count saturate rather than overflowing.
+constexpr int kMaxTile = 1 << 26;
+int cappedAdd(int value, int increment)
+{
+    return static_cast<int>(qMin<qint64>(BuiltinState::maxCounter(), qint64(value) + increment));
+}
+}
+
 TwentyFortyEightGame::TwentyFortyEightGame(QObject *parent) : BuiltinGame(parent)
 {
     GameLocalStats::migrateLegacy(QStringLiteral("2048"), {
         {QStringLiteral("games/2048/bestScore"), QStringLiteral("high/default")}
     });
-    m_bestScore = GameLocalStats::value(QStringLiteral("2048"), QStringLiteral("high/default"), 0).toInt();
+    m_bestScore = static_cast<int>(qBound<qint64>(0, GameLocalStats::value(QStringLiteral("2048"), QStringLiteral("high/default"), 0).toLongLong(), BuiltinState::maxCounter()));
     reset();
 }
 
@@ -65,10 +75,10 @@ bool TwentyFortyEightGame::collapseLine(std::array<int, 4> &line)
 
     std::vector<int> merged;
     for (std::size_t i = 0; i < values.size();) {
-        if (i + 1 < values.size() && values[i] == values[i + 1]) {
+        if (i + 1 < values.size() && values[i] == values[i + 1] && values[i] < kMaxTile) {
             const int value = values[i] * 2;
             merged.push_back(value);
-            m_score += value;
+            m_score = cappedAdd(m_score, value);
             i += 2;
         } else {
             merged.push_back(values[i]);
@@ -158,7 +168,7 @@ bool TwentyFortyEightGame::move(const QString &direction)
         return false;
 
     addRandomTile();
-    ++m_moves;
+    m_moves = cappedAdd(m_moves, 1);
     if (m_score > m_bestScore) {
         m_bestScore = m_score;
         GameLocalStats::setValues(QStringLiteral("2048"), {
@@ -196,9 +206,9 @@ bool TwentyFortyEightGame::hasMoves() const
     for (int row = 0; row < 4; ++row) {
         for (int col = 0; col < 4; ++col) {
             const int value = m_tiles[static_cast<std::size_t>(row * 4 + col)];
-            if (col < 3 && value == m_tiles[static_cast<std::size_t>(row * 4 + col + 1)])
+            if (col < 3 && value < kMaxTile && value == m_tiles[static_cast<std::size_t>(row * 4 + col + 1)])
                 return true;
-            if (row < 3 && value == m_tiles[static_cast<std::size_t>((row + 1) * 4 + col)])
+            if (row < 3 && value < kMaxTile && value == m_tiles[static_cast<std::size_t>((row + 1) * 4 + col)])
                 return true;
         }
     }
@@ -235,7 +245,7 @@ bool TwentyFortyEightGame::restoreSnapshot(const QVariantMap &state) {
     std::array<int,16> board{}; int nonempty=0;
     for (int i=0; i<16; ++i) {
         int value;
-        if (!BuiltinState::integer({{"value",tiles[i]}},"value",0,1<<26,value) || (value && (value<2 || (value & (value-1))))) return false;
+        if (!BuiltinState::integer({{"value",tiles[i]}},"value",0,kMaxTile,value) || (value && (value<2 || (value & (value-1))))) return false;
         board[i]=value; nonempty += value!=0;
     }
     if (nonempty<2) return false;
