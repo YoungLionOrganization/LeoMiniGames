@@ -35,3 +35,7 @@ Migration callbacks must return a plain map, advance the schema monotonically an
 ### Game locale lookup
 
 Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.
+
+### Input source ownership
+
+Existing `GameInput.press()`, `release()` and `setValue()` calls retain their legacy logical source. Physical keys are tracked independently. Host controls can use `setSourceValue(QObject*, action, value)` and `releaseSource(QObject*)` to isolate their contributions; destroying the source also clears its actions. The strongest absolute value wins (positive wins equal-magnitude ties); release is emitted only when the final contribution disappears. Zero and non-finite values release the calling source. Joystick disable, hide, remapping and destruction clear its own axes without clearing other controls; visual-only joystick mode does not inject actions.
