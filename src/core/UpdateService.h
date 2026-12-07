@@ -59,7 +59,7 @@ signals:
 
 private:
     void finishWithError(const QString &message);
-    void parseGatewayResponse(const QByteArray &payload);
+    void parseGatewayResponse(const QByteArray &payload, const QString &requestCheckKey);
     QString maintenanceToolPath() const;
     QUrl maintenanceRepositoryUrl() const;
     static bool isAllowedUpdateUrl(const QUrl &url);
