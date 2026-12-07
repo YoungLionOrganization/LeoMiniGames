@@ -40,6 +40,7 @@ public:
     Q_INVOKABLE bool importRcc(const QUrl &sourceFile);
     Q_INVOKABLE bool launchImported();
     Q_INVOKABLE void clearImported();
+    void setPackageCloseGuard(std::function<bool(const QString &)> guard);
     Q_INVOKABLE void logout();
     Q_INVOKABLE QVariantMap settingsSchemaFor(const QString &id) const; Q_INVOKABLE QStringList localesFor(const QString &id) const; Q_INVOKABLE QString defaultLocaleFor(const QString &id) const; Q_INVOKABLE int saveVersionFor(const QString &id) const;
 signals: void packageClosing(const QString &id); void changed(); void packageChanged(); void profileChanged(); void launchRequested(const QString &id,const QUrl &url,const QString &version);
@@ -56,6 +57,8 @@ private:
     quint64 m_authGeneration = 0;
     bool m_hasSavedKey = false;
     bool m_useCredentialStore = true;
+    bool retireImported();
+    std::function<bool(const QString &)> m_packageCloseGuard;
     bool m_clearing = false;
     bool m_authenticated=false,m_verifying=false; int m_selectedProfile=0; QString m_status,m_error,m_rccFile; QVariantMap m_packageInfo; RccPackageInspection m_inspection;
 };

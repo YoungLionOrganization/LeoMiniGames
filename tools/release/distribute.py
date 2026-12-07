@@ -101,6 +101,84 @@ class Bucket:
                 f"Immutable R2 object differs: {key}")
 
 
+STORE_KEY = "store/apps/leominigames/release.json"
+
+def version_key(version):
+    require(isinstance(version, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Invalid store version")
+    return tuple(map(int, version.split(".")))
+
+
+def store_file(path, tag, public):
+    name = path.name
+    stem = name.removeprefix(f"LeoMiniGames-{tag}-")
+    require(stem != name, "Unexpected store asset prefix")
+    platform = ("Windows" if stem.startswith("Windows-") else
+                "macOS" if stem.startswith("macOS-") else
+                "Android" if stem.startswith("Android-") else
+                "Source" if stem == "Source.zip" else "Linux")
+    arch = next((a for a in ("x86_64-AVX2", "armeabi-v7a", "arm64-v8a", "x86_64",
+                             "aarch64", "arm64", "ARM64", "universal", "x86")
+                 if re.search(r"(?:^|-)" + re.escape(a) + r"(?:-|\.|$)", stem)), "any").lower()
+    formats = ((".pkg.tar.zst", "Pacman"), (".tar.gz", "TAR.GZ"), (".AppImage", "AppImage"),
+               (".flatpak", "Flatpak"), (".deb", "DEB"), (".rpm", "RPM"),
+               (".apk", "APK"), (".dmg", "DMG"), (".zip", "ZIP"),
+               (".exe", "EXE"), (".run", "RUN"))
+    fmt = next((label for suffix, label in formats if name.endswith(suffix)), None)
+    require(fmt is not None, f"Unsupported store asset: {name}")
+    return {"name": name, "url": f"{public}/leominigames/releases/{tag}/downloads/{name}",
+            **inspect_asset(path), "platform": platform, "arch": arch, "format": fmt}
+
+
+def publish_store(bucket, tag, assets, expected, commit, public):
+    # This machine-owned pointer is separate from editorial metadata.json
+    # (descriptions, screenshots and logos). No other app's metadata is touched.
+    require(bucket.name == "younglion-packages", "Unexpected YoungLion store bucket")
+    repository = os.environ["GITHUB_REPOSITORY"]
+    release = api(f"repos/{repository}/releases/tags/{tag}")
+    require(release["tag_name"] == tag and not release["draft"] and not release["prerelease"],
+            "Store requires a published stable release")
+    published = release["published_at"]
+    require(isinstance(published, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*Z", published),
+            "Missing published release timestamp")
+    files = [store_file(assets / name, tag, public) for name in sorted(expected)]
+    for entry in files:
+        key = f"leominigames/releases/{tag}/downloads/{entry['name']}"
+        remote = bucket.request("head-object", key)
+        require(remote["ContentLength"] == entry["size"] and
+                remote.get("Metadata", {}).get("sha256") == entry["sha256"],
+                f"Store asset not verified in R2: {key}")
+    manifest = {"schema": 1, "id": "leominigames", "version": tag[1:],
+                "date": published[:10], "release_commit": commit, "files": files}
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "release.json"
+        path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        require(path.stat().st_size <= 65536, "Store manifest exceeds Worker limit")
+        current = bucket.request("head-object", STORE_KEY, allow_error=r"\((?:404|NotFound|NoSuchKey)\)")
+        if current is None:
+            conditional = ["--if-none-match", "*"]
+        else:
+            prior = Path(directory) / "previous.json"
+            require(current["ContentLength"] <= 65536, "Existing store manifest exceeds limit")
+            bucket.request("get-object", STORE_KEY, "--if-match", current["ETag"], str(prior))
+            old = json.loads(prior.read_text(encoding="utf-8"))
+            require(old.get("schema") == 1 and old.get("id") == "leominigames", "Unexpected existing store manifest")
+            if version_key(old["version"]) > version_key(manifest["version"]):
+                print("Store already points to a newer version; no downgrade")
+                return
+            if old["version"] == manifest["version"]:
+                require(old == manifest, "Published store version differs; refusing to replace immutable release identity")
+                print("Store already points to the verified release")
+                return
+            conditional = ["--if-match", current["ETag"]]
+        info = inspect_asset(path)
+        result = bucket.request("put-object", STORE_KEY, "--body", str(path), *conditional,
+                                "--content-type", "application/json", "--cache-control", "no-cache",
+                                "--metadata", json.dumps({"sha256": info["sha256"], "release-commit": commit}),
+                                allow_error=r"\((?:412|PreconditionFailed)\)")
+        require(result is not None, "Concurrent store update; retry distribution")
+        print(f"Store release manifest published: {STORE_KEY}")
+
+
 def publish(tag, assets, native, metadata, expected):
     require({path.name for path in assets.iterdir()} == expected, "Assets differ from the release allowlist")
     require(native.is_dir() and {path.name for path in native.iterdir()} == {"apt", "rpm"},
@@ -112,6 +190,7 @@ def publish(tag, assets, native, metadata, expected):
     require(public == "https://packages.younglion.xyz",
             "PACKAGE_REPOSITORY_URL must be the YoungLion package domain")
     bucket = Bucket()
+    require(bucket.name == "younglion-packages", "Unexpected YoungLion package bucket")
     prefix = f"leominigames/releases/{tag}"
     marker = f"{prefix}/distribution.json"
     commit = command("git", "rev-parse", f"{tag}^{{commit}}").strip()
@@ -120,6 +199,7 @@ def publish(tag, assets, native, metadata, expected):
         require(existing.get("Metadata", {}).get("release-commit") == commit,
                 "Existing distribution marker belongs to a different commit")
         print(f"Distribution index: {public}/{marker}")
+        publish_store(bucket, tag, assets, expected, commit, public)
         return
 
     # A new signing attempt produces fresh signatures. Link only a complete snapshot.
@@ -148,6 +228,7 @@ def publish(tag, assets, native, metadata, expected):
             require(current.get("Metadata", {}).get("release-commit") == commit,
                     "Existing distribution marker belongs to a different commit")
     print(f"Distribution index: {public}/{marker}")
+    publish_store(bucket, tag, assets, expected, commit, public)
 
 
 def main():
