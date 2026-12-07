@@ -70,9 +70,11 @@ QtObject {
     if (!drive()) return 11;
     joystick->setProperty("visible",false);
     if (!check(input.value("move_x")==0.25 && input.value("move_y")==0,"hiding clears joystick input")) return 12;
-    joystick->setProperty("visible",true);
-    if (!drive()) return 13;
-    joystick->setProperty("horizontalAction","alternate_x");
+    if (!check(joystick->setProperty("visible",true) && joystick->property("visible").toBool(), "joystick becomes visible again")) return 18;
+    if (!drive() || !check(input.value("move_x")>0.25 && input.value("move_y")>0,"visible joystick contributes again")) return 13;
+    if (!check(joystick->setProperty("horizontalAction",QStringLiteral("alternate_x")) &&
+               joystick->property("horizontalAction").toString()==QStringLiteral("alternate_x"),
+               "QML action property receives new string")) return 17;
     if (!check(input.value("move_x")==0.25 && input.value("move_y")==0,"renaming action clears old contributions")) return 14;
     if (!drive() || !check(input.value("alternate_x")>0,"new action receives input")) return 15;
     joystick.reset();
