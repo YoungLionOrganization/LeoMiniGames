@@ -3,6 +3,7 @@
 #include "core/Achievements.h"
 #include "core/GameStats.h"
 #include "core/GameClock.h"
+#include "core/GameRandom.h"
 #include "core/GameInput.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -23,6 +24,17 @@ int main(int argc, char **argv) {
     int checks=0, failures=0;
     const auto check=[&](bool ok,const char *name){++checks;if(!ok){++failures;qCritical()<<"FAIL:"<<name;}};
     const double nan=std::numeric_limits<double>::quiet_NaN(), inf=std::numeric_limits<double>::infinity();
+    GameRandom rng, reversed;
+    rng.seed(QStringLiteral("wide-range")); reversed.setState(rng.state());
+    bool wideRangeCorrect = true;
+    for (int i = 0; i < 1024; ++i) {
+        const int low = std::numeric_limits<int>::min(), high = std::numeric_limits<int>::max();
+        const int a = rng.nextInt(low, high), b = reversed.nextInt(high, low);
+        wideRangeCorrect = wideRangeCorrect && a == b && rng.state() == reversed.state();
+    }
+    check(wideRangeCorrect, "full-width RNG and reversed endpoints preserve deterministic state");
+    check(rng.nextInt(std::numeric_limits<int>::min(), std::numeric_limits<int>::min()) == std::numeric_limits<int>::min(), "minimum singleton range");
+    check(rng.nextInt(std::numeric_limits<int>::max(), std::numeric_limits<int>::max()) == std::numeric_limits<int>::max(), "maximum singleton range");
     GameClock clock;clock.setTimeScale(2.0);clock.setTimeScale(nan);
     check(clock.timeScale()==2.0,"NaN cannot change the clock speed");
     clock.setTimeScale(inf);check(clock.timeScale()==2.0,"infinity cannot change the clock speed");
