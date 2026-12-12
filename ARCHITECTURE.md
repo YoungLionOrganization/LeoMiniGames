@@ -65,11 +65,18 @@ A single registry presents built-in, legacy, modern and trusted-native games; ca
 
 ### 1.3 Preserve rcc-v1 and additive manifests
 
-**Contract:** Preserve rcc-v1 and additive manifests. Preserve the parent contract and existing compatibility.
+**Contract:** Preserve rcc-v1 and additive manifests. Keep documented baseline and runtime verification separate.
+
+#### 1.3.1 Document the rcc-v1 compatibility contract
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** docs/PLUGIN_FORMAT.md documents the contract.
+
+#### 1.3.2 Verify preserve rcc-v1 and additive manifests against current source
 
 **Acceptance:** Keep id/name/version/entry and optional icon fields valid for v0.5/v0.6 fixtures; do not force a new container or API declaration.
 
-**Baseline evidence (documentation/configuration only):** docs/PLUGIN_FORMAT.md documents the contract.
 
 ### 1.4 Prevent registry ID collisions
 
@@ -195,11 +202,18 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.1 Preserve LMGSAVE framing and backup contract
 
-**Contract:** Preserve LMGSAVE framing and backup contract. Preserve the parent contract and existing compatibility.
+**Contract:** Preserve LMGSAVE framing and backup contract. Keep documented baseline and runtime verification separate.
+
+#### 4.1.1 Document LMGSAVE framing and atomic backup behavior
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** docs/SAVE_SYSTEM.md describes framing and atomic backup.
+
+#### 4.1.2 Verify preserve LMGSAVE framing and backup contract against current source
 
 **Acceptance:** Retain magic, bounded CBOR header, schema/version, game ID and SHA-256; compatibility fixtures load old valid files.
 
-**Baseline evidence (documentation/configuration only):** docs/SAVE_SYSTEM.md describes framing and atomic backup.
 
 ### 4.2 Confine portable save slot identity
 
@@ -379,11 +393,18 @@ L1 is legacy/basic QML/JS, L2 modern RCC with scoped services, L3 reviewed nativ
 
 ### 6.1 Document and enforce L1/L2/L3 capability boundaries
 
-**Contract:** Document and enforce L1/L2/L3 capability boundaries. Preserve the parent contract and existing compatibility.
+**Contract:** Document and enforce L1/L2/L3 capability boundaries. Keep documented baseline and runtime verification separate.
+
+#### 6.1.1 Document L1/L2/L3 levels and RCC authority limits
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** docs/PLUGIN_LEVELS.md and docs/PLUGIN_FORMAT.md define levels.
+
+#### 6.1.2 Verify document and enforce L1/L2/L3 capability boundaries against current source
 
 **Acceptance:** Preserve L1 legacy adapters and API 0.7 L2 service contract; ordinary RCC cannot grant native execution.
 
-**Baseline evidence (documentation/configuration only):** docs/PLUGIN_LEVELS.md and docs/PLUGIN_FORMAT.md define levels.
 
 ### 6.2 Define enforceable external QML isolation
 
@@ -449,11 +470,18 @@ L3 is not an RCC flag or a quality rating. It requires independently reviewed pu
 
 ### 7.1 Keep native ABI separate from QML API
 
-**Contract:** Keep native ABI separate from QML API. Preserve the parent contract and existing compatibility.
+**Contract:** Keep native ABI separate from QML API. Keep documented baseline and runtime verification separate.
+
+#### 7.1.1 Document distinct native and QML API versions
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** docs/TRUSTED_NATIVE.md records current API and snapshot rules.
+
+#### 7.1.2 Verify keep native ABI separate from QML API against current source
 
 **Acceptance:** Retain native API 1/IID 1.0 and host QML API 0.7 independently; compile SDK sample with matching kit.
 
-**Baseline evidence (documentation/configuration only):** docs/TRUSTED_NATIVE.md records current API and snapshot rules.
 
 ### 7.2 Bind verified bytes to loaded library
 
@@ -499,11 +527,18 @@ One active theme, data-only RCC, semantic aliases, protected gameplay primitives
 
 ### 8.1 Preserve theme contract and one active theme
 
-**Contract:** Preserve theme contract and one active theme. Preserve the parent contract and existing compatibility.
+**Contract:** Preserve theme contract and one active theme. Keep documented baseline and runtime verification separate.
+
+#### 8.1.1 Document data-only themes, one active theme and semantic aliases
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** docs/THEMING.md defines data-only, one-active and semantic aliases.
+
+#### 8.1.2 Verify preserve theme contract and one active theme against current source
 
 **Acceptance:** Keep Themes Explore/Installed separate from games; theme selection persists, fallback is always available and active removal is safe.
 
-**Baseline evidence (documentation/configuration only):** docs/THEMING.md defines data-only, one-active and semantic aliases.
 
 ### 8.2 Cache resolved tokens by revision
 
@@ -903,11 +938,18 @@ C++20/Qt 6.8 source floor and documented build matrix govern platform work. Buil
 
 ### 15.1 Retain C++20 and Qt 6.8 source floor
 
-**Contract:** Retain C++20 and Qt 6.8 source floor. Preserve the parent contract and existing compatibility.
+**Contract:** Retain C++20 and Qt 6.8 source floor. Keep documented baseline and runtime verification separate.
+
+#### 15.1.1 Declare C++20 and Qt 6.8 source floor in CMake
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** CMakeLists.txt declares C++20 and Qt 6.8.
+
+#### 15.1.2 Verify retain C++20 and Qt 6.8 source floor against current source
 
 **Acceptance:** Keep CMake minimum and Qt compatibility conditionals; validate baseline and next Qt lanes before changing release kits.
 
-**Baseline evidence (documentation/configuration only):** CMakeLists.txt declares C++20 and Qt 6.8.
 
 ### 15.2 Qualify Qt 6.12 and release kit migration
 
@@ -981,11 +1023,18 @@ Release candidate binds source, build environment, artifact identity and validat
 
 ### 16.1 Preserve protected manual publication
 
-**Contract:** Preserve protected manual publication. Preserve the parent contract and existing compatibility.
+**Contract:** Preserve protected manual publication. Keep documented baseline and runtime verification separate.
+
+#### 16.1.1 Document protected manual release policy
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** RELEASES.md documents guarded manual policy.
+
+#### 16.1.2 Verify preserve protected manual publication against current source
 
 **Acceptance:** Use separate build and publish validation workflow, authorized publisher and protected environment; do not tag/publish merely because docs or CI passed.
 
-**Baseline evidence (documentation/configuration only):** RELEASES.md documents guarded manual policy.
 
 ### 16.2 Pin release build environment inputs
 
@@ -1251,11 +1300,18 @@ Stable numbered requirements and exact line ranges are the implementation contra
 
 ### 21.2 Preserve owner atomic commit and license policy
 
-**Contract:** Preserve owner atomic commit and license policy. Preserve the parent contract and existing compatibility.
+**Contract:** Preserve owner atomic commit and license policy. Keep documented baseline and runtime verification separate.
+
+#### 21.2.1 Document atomic commit and source-available licensing policy
+
+**Acceptance:** The cited baseline source declares the narrow contract. This is documentation/configuration evidence only, not an executed runtime test.
+
+**Baseline evidence (documentation/configuration only):** AGENTS.md and LICENSING.md document policy.
+
+#### 21.2.2 Verify preserve owner atomic commit and license policy against current source
 
 **Acceptance:** Use English Conventional Commits, review diff and preserve source-available/CLA/official distribution restrictions; keep unrelated changes separate.
 
-**Baseline evidence (documentation/configuration only):** AGENTS.md and LICENSING.md document policy.
 
 ### 21.3 Map every open issue to a brief
 

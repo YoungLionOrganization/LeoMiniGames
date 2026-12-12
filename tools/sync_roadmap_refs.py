@@ -31,6 +31,7 @@ def main():
     old = ROAD.read_text(encoding="utf-8")
     updated = []
     seen = set()
+    states = {}
     for line in old.splitlines():
         match = ITEM.match(line)
         if match:
@@ -38,11 +39,23 @@ def main():
             if req not in ranges or req in seen:
                 parser.error(f"unknown or duplicate roadmap ID: {req}")
             seen.add(req)
+            states[req] = prefix.lstrip()[3].lower() == "x"
             start, end = ranges[req]
             line = f"{prefix} — [Architecture L{start}–L{end}](ARCHITECTURE.md#L{start}-L{end})"
         updated.append(line)
     if seen != set(ranges):
         parser.error(f"missing roadmap IDs: {sorted(set(ranges) - seen)}")
+    for req, checked in states.items():
+        if req.endswith(".0"):
+            stem = req[:-1]
+            children = [v for key, v in states.items()
+                        if key.startswith(stem) and key != req and key.count(".") == req.count(".")]
+        else:
+            stem = req + "."
+            children = [v for key, v in states.items()
+                        if key.startswith(stem) and key.count(".") == req.count(".") + 1]
+        if children and checked != all(children):
+            parser.error(f"parent checkbox disagrees with children: {req}")
     result = "\n".join(updated) + "\n"
     result = PREAMBLE.sub(f"[the shared architecture preamble](ARCHITECTURE.md#L1-L{headings[0][0]-1})", result)
     if args.check:
