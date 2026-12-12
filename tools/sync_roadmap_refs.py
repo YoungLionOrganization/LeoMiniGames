@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 """Synchronize numbered architecture ranges in the granular roadmap."""
 import argparse
 import re

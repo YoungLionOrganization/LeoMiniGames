@@ -302,5 +302,38 @@ elif 'logcat -d' in args:
             self.assertTrue('fixture AVD failure' in result.stderr or 'usable configuration' in result.stderr)
 
 
+class RoadmapReferenceTests(unittest.TestCase):
+    def test_repository_links_are_current(self):
+        result = subprocess.run([sys.executable, str(ROOT/'tools/sync_roadmap_refs.py'), '--check'],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sync_and_reject_invalid_parent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tool = root/'tools/sync_roadmap_refs.py'
+            tool.parent.mkdir()
+            tool.write_text((ROOT/'tools/sync_roadmap_refs.py').read_text(encoding='utf-8'), encoding='utf-8')
+            (root/'ARCHITECTURE.md').write_text(
+                '# Architecture\n\n## 1.0 Parent\n\nContract\n\n### 1.1 Child\n\nAcceptance\n',
+                encoding='utf-8')
+            roadmap = root/'ROADMAP.md'
+            roadmap.write_text(
+                '[the shared architecture preamble](ARCHITECTURE.md#L1-L1)\n'
+                '- [ ] 1.0 Parent — [Architecture L1–L1](ARCHITECTURE.md#L1-L1)\n'
+                '  - [ ] 1.1 Child — [Architecture L1–L1](ARCHITECTURE.md#L1-L1)\n',
+                encoding='utf-8')
+            command = [sys.executable, str(tool)]
+            self.assertNotEqual(subprocess.run(command+['--check'], capture_output=True).returncode, 0)
+            subprocess.run(command, check=True, capture_output=True)
+            self.assertEqual(subprocess.run(command+['--check'], capture_output=True).returncode, 0)
+            self.assertIn('ARCHITECTURE.md#L7-L9', roadmap.read_text(encoding='utf-8'))
+            roadmap.write_text(roadmap.read_text(encoding='utf-8').replace('- [ ] 1.0', '- [x] 1.0'),
+                               encoding='utf-8')
+            invalid = subprocess.run(command+['--check'], capture_output=True, text=True)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn('parent checkbox disagrees', invalid.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()
