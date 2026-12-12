@@ -4,13 +4,14 @@ from pathlib import Path
 from urllib.parse import unquote
 import re
 import sys
+import subprocess
 from sdk.generate_api_reference import HEADERS, render
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def main():
     errors=[]
-    paths=[ROOT/'README.md']
+    paths=[ROOT/name for name in ('README.md','ARCHITECTURE.md','ROADMAP.md','AGENTS.md')]
     for folder in ('docs','mod-sdk','theme-sdk','native-sdk'):paths+=list((ROOT/folder).rglob('*.md'))
     for path in paths:
         source=re.sub(r'```.*?```','',path.read_text(encoding='utf-8'),flags=re.S)
@@ -27,6 +28,8 @@ def main():
         for bat in project.glob('*.bat'):
             content=bat.read_bytes()
             if bytes([92,114,92,110]) in content:errors.append(f'{bat.relative_to(ROOT)}: literal newline escapes in batch script')
+    roadmap_check=subprocess.run([sys.executable,str(ROOT/'tools/sync_roadmap_refs.py'),'--check'],capture_output=True,text=True)
+    if roadmap_check.returncode:errors.append('Roadmap reference check: '+roadmap_check.stderr.strip())
     if errors:print('\n'.join(errors));return 1
     print(f'PASS: {len(paths)} documentation files; local links, context coverage and API signatures');return 0
 

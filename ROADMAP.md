@@ -1,27 +1,363 @@
-# LeoMiniGames · roadmap
+# LeoMiniGames — Granular Delivery Roadmap
+
+Audit baseline: `e07797343fbfe91c5f2b07273da4039cb4020855` (2026-12-13). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Existing release and specialized roadmaps retain their constraints. The 67 open GitHub issues at this audit are mapped below; an issue remains open until independently resolved.
+
+## Rules for agents and maintainers
+
+- Read [the shared architecture preamble](ARCHITECTURE.md#L1-L47) once per task/session, then the selected leaf, its ancestors, dependencies and relevant source/tests. Retrieve only the linked lines from the same revision; do not load the entire architecture for a narrow task.
+- IDs are permanent. Add children without renumbering; a checked parent means every child is checked. `[x]` denotes the specific documented or directly visible baseline fact, not a fresh runtime test; `[ ]` means incomplete, unverified or planned. Every checked implementation leaf needs source, fixture/test, revision, environment and observed result.
+- For partial work record evidence and add stable children; reopen contradicted claims. Reproduce each linked issue on current source before assuming the report still applies. Issue closure, CI, artifact build, real-device QA and production deployment are separate evidence.
+- After architecture edits run `python3 tools/sync_roadmap_refs.py` and `python3 tools/sync_roadmap_refs.py --check`. Parent links cover only the parent text, not descendants. Never guess line numbers.
+- Use [AGENTS.md](AGENTS.md), keep English Conventional Commits atomic/incremental, preserve license/compatibility, and do not publish releases or stores merely because documentation or CI is green.
 
 ## Proposed delivery order
 
-Use the linked checks to identify gaps first. If the current implementation already passes, record the evidence and skip the change. These proposals carry no release commitment.
+| Gate | Briefs | Exit condition |
+| --- | --- | --- |
+| Current patch stability | 1–7, 12, 14, 21 | No known unmitigated critical data loss, trust escalation, startup or update regression; legacy fixtures and negative tests pass |
+| Distribution qualification | 15–17 | Exact candidate matrix, package integrity, clean-client servicing and disclosed physical/device/live-service gaps |
+| Quality and content | 8–11, 13 | Theme/input/audio/i18n and SDK regressions tested; measured performance; game content quality |
+| v0.8 and later | 4.5, 18–20 | Approved feature contracts and compatibility, Save Transfer, optional containers/visual assets and creator roadmap; no implied release commitment |
 
-1. Resolve deployed Qt 6.12 regressions against legacy fixtures. [Checks 1.1 and 1.2](ARCHITECTURE.md#L15-L27)
-2. Reconcile updated catalog entries with installed trust snapshots. [Checks 2.1 and 2.2](ARCHITECTURE.md#L29-L41)
-3. Qualify save recovery and servicing on each target before a signed candidate. [Checks 3.1 and 3.2](ARCHITECTURE.md#L43-L55)
+Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes session-scoped 4/6/9/10/12; 5 precedes theme/native package transactions; 14/15 precede 16 publication; 17 is required for live-service evidence; 21 applies throughout. Prioritize P0 issue labels within each group. Preserve specialized roadmaps and existing release gates.
 
 ## Verification plan
 
-Baseline `592cbd01cb`. Read the [architecture preamble](ARCHITECTURE.md#system-boundary) and [agent rules](AGENTS.md). These proposed checks track evidence separately from feature delivery. Existing release plans and policies retain their priority.
+### 1. Catalog compatibility and registry (P0)
 
-Start with 1.1. Use its baseline for downstream comparisons. Within each group establish the normal case before the edge case. Record revision, environment, path, input and observed result beside each completed leaf. Keep partial work open and add child IDs without renumbering. Recheck parents after every change.
+- [ ] 1.0 Catalog compatibility and registry — [Architecture L48–L52](ARCHITECTURE.md#L48-L52)
+  - [ ] 1.1 Load a supported API 0.7 fixture — [Architecture L54–L58](ARCHITECTURE.md#L54-L58)
+  - [ ] 1.2 Reject an incompatible fixture without displacing the installed version — [Architecture L60–L64](ARCHITECTURE.md#L60-L64)
+  - [ ] 1.3 Preserve rcc-v1 and additive manifests — [Architecture L66–L68](ARCHITECTURE.md#L66-L68)
+    - [x] 1.3.1 Document the rcc-v1 compatibility contract — baseline: docs/PLUGIN_FORMAT.md documents the contract — [Architecture L70–L74](ARCHITECTURE.md#L70-L74)
+    - [ ] 1.3.2 Verify preserve rcc-v1 and additive manifests against current source — [Architecture L76–L78](ARCHITECTURE.md#L76-L78)
+  - [ ] 1.4 Prevent registry ID collisions — [#35](https://github.com/YoungLionOrganization/LeoMiniGames/issues/35) — [Architecture L81–L87](ARCHITECTURE.md#L81-L87)
+  - [ ] 1.5 Consume bounded catalog pagination — [#33](https://github.com/YoungLionOrganization/LeoMiniGames/issues/33) — [Architecture L89–L95](ARCHITECTURE.md#L89-L95)
+  - [ ] 1.6 Separate installed and remote metadata — [Architecture L97–L101](ARCHITECTURE.md#L97-L101)
+  - [ ] 1.7 Centralize SemVer and capability negotiation — [Architecture L103–L107](ARCHITECTURE.md#L103-L107)
+  - [ ] 1.8 Refresh library without restart — [Architecture L109–L113](ARCHITECTURE.md#L109-L113)
 
-- [ ] 1.0 Catalog compatibility — [contract](ARCHITECTURE.md#L15-L19)
-  - [ ] 1.1 Load a supported API 0.7 fixture and record the selected entry. [Evidence criteria](ARCHITECTURE.md#L21-L23)
-  - [ ] 1.2 Reject an incompatible fixture without displacing the installed version. [Evidence criteria](ARCHITECTURE.md#L25-L27)
+### 2. Installed trust and provenance (P0)
 
-- [ ] 2.0 Installed trust — [contract](ARCHITECTURE.md#L29-L33)
-  - [ ] 2.1 Reopen a trusted installation and compare its saved provenance. [Evidence criteria](ARCHITECTURE.md#L35-L37)
-  - [ ] 2.2 Change catalog metadata and verify it cannot silently elevate installed trust. [Evidence criteria](ARCHITECTURE.md#L39-L41)
+- [ ] 2.0 Installed trust and provenance — [Architecture L115–L119](ARCHITECTURE.md#L115-L119)
+  - [ ] 2.1 Reopen trusted installation and compare saved provenance — [Architecture L121–L125](ARCHITECTURE.md#L121-L125)
+  - [ ] 2.2 Prevent mutable catalog labels from elevating installed trust — [Architecture L127–L131](ARCHITECTURE.md#L127-L131)
+  - [ ] 2.3 Verify independent publisher signatures — [#68](https://github.com/YoungLionOrganization/LeoMiniGames/issues/68) — [Architecture L133–L139](ARCHITECTURE.md#L133-L139)
+  - [ ] 2.4 Separate compatibility, authenticity, and review — [Architecture L141–L145](ARCHITECTURE.md#L141-L145)
+  - [ ] 2.5 Freeze authorization and revocation semantics — [Architecture L147–L151](ARCHITECTURE.md#L147-L151)
 
-- [ ] 3.0 Session recovery — [contract](ARCHITECTURE.md#L43-L47)
-  - [ ] 3.1 Resume a saved built-in session after a cold start. [Evidence criteria](ARCHITECTURE.md#L49-L51)
-  - [ ] 3.2 Open a damaged save fixture and verify unrelated games retain their progress. [Evidence criteria](ARCHITECTURE.md#L53-L55)
+### 3. Session recovery and lifecycle (P0)
+
+- [ ] 3.0 Session recovery and lifecycle — [Architecture L153–L157](ARCHITECTURE.md#L153-L157)
+  - [ ] 3.1 Resume built-in session after a cold start — [Architecture L159–L163](ARCHITECTURE.md#L159-L163)
+  - [ ] 3.2 Open a damaged save without harming other games — [Architecture L165–L169](ARCHITECTURE.md#L165-L169)
+  - [ ] 3.3 Scope SDK ownership to the session generation — [#57](https://github.com/YoungLionOrganization/LeoMiniGames/issues/57) — [Architecture L171–L177](ARCHITECTURE.md#L171-L177)
+  - [ ] 3.4 Define session teardown ordering — [Architecture L179–L183](ARCHITECTURE.md#L179-L183)
+  - [ ] 3.5 Handle suspend, resume and background — [Architecture L185–L189](ARCHITECTURE.md#L185-L189)
+  - [ ] 3.6 Keep lifecycle reentrancy regression fixtures — [Architecture L191–L195](ARCHITECTURE.md#L191-L195)
+
+### 4. Save, settings and durable storage (P0)
+
+- [ ] 4.0 Save, settings and durable storage — [Architecture L197–L201](ARCHITECTURE.md#L197-L201)
+  - [ ] 4.1 Preserve LMGSAVE framing and backup contract — [Architecture L203–L205](ARCHITECTURE.md#L203-L205)
+    - [x] 4.1.1 Document LMGSAVE framing and atomic backup behavior — baseline: docs/SAVE_SYSTEM.md describes framing and atomic backup — [Architecture L207–L211](ARCHITECTURE.md#L207-L211)
+    - [ ] 4.1.2 Verify preserve LMGSAVE framing and backup contract against current source — [Architecture L213–L215](ARCHITECTURE.md#L213-L215)
+  - [ ] 4.2 Confine portable save slot identity — [#82](https://github.com/YoungLionOrganization/LeoMiniGames/issues/82) — [Architecture L218–L224](ARCHITECTURE.md#L218-L224)
+  - [ ] 4.3 Enforce aggregate save quotas — [#78](https://github.com/YoungLionOrganization/LeoMiniGames/issues/78) — [Architecture L226–L232](ARCHITECTURE.md#L226-L232)
+  - [ ] 4.4 Bound in-memory value complexity — [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) — [Architecture L234–L240](ARCHITECTURE.md#L234-L240)
+  - [ ] 4.5 Deliver user-controlled backup and restore — [#81](https://github.com/YoungLionOrganization/LeoMiniGames/issues/81) — [Architecture L242–L248](ARCHITECTURE.md#L242-L248)
+  - [ ] 4.6 Validate migrations before committing — [Architecture L250–L254](ARCHITECTURE.md#L250-L254)
+  - [ ] 4.7 Enforce settings schema at write time — [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) — [Architecture L256–L262](ARCHITECTURE.md#L256-L262)
+  - [ ] 4.8 Bound per-game settings storage — [#43](https://github.com/YoungLionOrganization/LeoMiniGames/issues/43) — [Architecture L264–L270](ARCHITECTURE.md#L264-L270)
+  - [ ] 4.9 Report durable settings commit failures — [#44](https://github.com/YoungLionOrganization/LeoMiniGames/issues/44) — [Architecture L272–L278](ARCHITECTURE.md#L272-L278)
+  - [ ] 4.10 Report statistics and achievement durability — [#24](https://github.com/YoungLionOrganization/LeoMiniGames/issues/24) — [Architecture L280–L286](ARCHITECTURE.md#L280-L286)
+  - [ ] 4.11 Validate lock, disk full and crash recovery — [Architecture L288–L292](ARCHITECTURE.md#L288-L292)
+  - [ ] 4.12 Separate saves, settings and credentials — [Architecture L294–L298](ARCHITECTURE.md#L294-L298)
+
+### 5. Package installation and RCC safety (P0)
+
+- [ ] 5.0 Package installation and RCC safety — [Architecture L300–L304](ARCHITECTURE.md#L300-L304)
+  - [ ] 5.1 Recover corrupt or missing installed index — [#26](https://github.com/YoungLionOrganization/LeoMiniGames/issues/26) — [Architecture L306–L312](ARCHITECTURE.md#L306-L312)
+  - [ ] 5.2 Recover interrupted same-version reinstall — [#27](https://github.com/YoungLionOrganization/LeoMiniGames/issues/27) — [Architecture L314–L320](ARCHITECTURE.md#L314-L320)
+  - [ ] 5.3 Limit RCC expanded resource bytes — [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) — [Architecture L322–L328](ARCHITECTURE.md#L322-L328)
+  - [ ] 5.4 Fuzz RCC and manifest inspection — [#63](https://github.com/YoungLionOrganization/LeoMiniGames/issues/63) — [Architecture L330–L336](ARCHITECTURE.md#L330-L336)
+  - [ ] 5.5 Preserve previous RCC import on validation failure — [#64](https://github.com/YoungLionOrganization/LeoMiniGames/issues/64) — [Architecture L338–L344](ARCHITECTURE.md#L338-L344)
+  - [ ] 5.6 Cancel package downloads — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
+  - [ ] 5.7 Bound aggregate download resources — [#66](https://github.com/YoungLionOrganization/LeoMiniGames/issues/66) — [Architecture L354–L360](ARCHITECTURE.md#L354-L360)
+  - [ ] 5.8 Constrain package redirects — [#67](https://github.com/YoungLionOrganization/LeoMiniGames/issues/67) — [Architecture L362–L368](ARCHITECTURE.md#L362-L368)
+  - [ ] 5.9 Bind tickets to catalog identity — [Architecture L370–L374](ARCHITECTURE.md#L370-L374)
+  - [ ] 5.10 Validate mount namespace and removal — [Architecture L376–L380](ARCHITECTURE.md#L376-L380)
+  - [ ] 5.11 Document install/reinstall/remove state machine — [Architecture L382–L386](ARCHITECTURE.md#L382-L386)
+
+### 6. Runtime isolation and SDK execution (P0)
+
+- [ ] 6.0 Runtime isolation and SDK execution — [Architecture L388–L392](ARCHITECTURE.md#L388-L392)
+  - [ ] 6.1 Document and enforce L1/L2/L3 capability boundaries — [Architecture L394–L396](ARCHITECTURE.md#L394-L396)
+    - [x] 6.1.1 Document L1/L2/L3 levels and RCC authority limits — baseline: docs/PLUGIN_LEVELS.md and docs/PLUGIN_FORMAT.md define levels — [Architecture L398–L402](ARCHITECTURE.md#L398-L402)
+    - [ ] 6.1.2 Verify document and enforce L1/L2/L3 capability boundaries against current source — [Architecture L404–L406](ARCHITECTURE.md#L404-L406)
+  - [ ] 6.2 Define enforceable external QML isolation — [#58](https://github.com/YoungLionOrganization/LeoMiniGames/issues/58) — [Architecture L409–L415](ARCHITECTURE.md#L409-L415)
+  - [ ] 6.3 Scope external network permissions — [#59](https://github.com/YoungLionOrganization/LeoMiniGames/issues/59) — [Architecture L417–L423](ARCHITECTURE.md#L417-L423)
+  - [ ] 6.4 Bound game network resources — [#60](https://github.com/YoungLionOrganization/LeoMiniGames/issues/60) — [Architecture L425–L431](ARCHITECTURE.md#L425-L431)
+  - [ ] 6.5 Bound external component startup — [#61](https://github.com/YoungLionOrganization/LeoMiniGames/issues/61) — [Architecture L433–L439](ARCHITECTURE.md#L433-L439)
+  - [ ] 6.6 Define deterministic simulation services — [Architecture L441–L445](ARCHITECTURE.md#L441-L445)
+  - [ ] 6.7 Maintain legacy and modern compatibility adapters — [Architecture L447–L451](ARCHITECTURE.md#L447-L451)
+  - [ ] 6.8 Version public SDK service contracts — [Architecture L453–L457](ARCHITECTURE.md#L453-L457)
+  - [ ] 6.9 Design process-isolated runtime migration — [Architecture L459–L463](ARCHITECTURE.md#L459-L463)
+
+### 7. Trusted native plugin ABI (P0)
+
+- [ ] 7.0 Trusted native plugin ABI — [Architecture L465–L469](ARCHITECTURE.md#L465-L469)
+  - [ ] 7.1 Keep native ABI separate from QML API — [Architecture L471–L473](ARCHITECTURE.md#L471-L473)
+    - [x] 7.1.1 Document distinct native and QML API versions — baseline: docs/TRUSTED_NATIVE.md records current API and snapshot rules — [Architecture L475–L479](ARCHITECTURE.md#L475-L479)
+    - [ ] 7.1.2 Verify keep native ABI separate from QML API against current source — [Architecture L481–L483](ARCHITECTURE.md#L481-L483)
+  - [ ] 7.2 Bind verified bytes to loaded library — [#71](https://github.com/YoungLionOrganization/LeoMiniGames/issues/71) — [Architecture L486–L492](ARCHITECTURE.md#L486-L492)
+  - [ ] 7.3 Provide safe mode after native startup failure — [#70](https://github.com/YoungLionOrganization/LeoMiniGames/issues/70) — [Architecture L494–L500](ARCHITECTURE.md#L494-L500)
+  - [ ] 7.4 Validate native binary ABI before activation — [#69](https://github.com/YoungLionOrganization/LeoMiniGames/issues/69) — [Architecture L502–L508](ARCHITECTURE.md#L502-L508)
+  - [ ] 7.5 Keep native authorization platform-specific — [Architecture L510–L514](ARCHITECTURE.md#L510-L514)
+  - [ ] 7.6 Design signed native trust snapshots — [Architecture L516–L520](ARCHITECTURE.md#L516-L520)
+
+### 8. Theme engine and marketplace (P1)
+
+- [ ] 8.0 Theme engine and marketplace — [Architecture L522–L526](ARCHITECTURE.md#L522-L526)
+  - [ ] 8.1 Preserve theme contract and one active theme — [Architecture L528–L530](ARCHITECTURE.md#L528-L530)
+    - [x] 8.1.1 Document data-only themes, one active theme and semantic aliases — baseline: docs/THEMING.md defines data-only, one-active and semantic aliases — [Architecture L532–L536](ARCHITECTURE.md#L532-L536)
+    - [ ] 8.1.2 Verify preserve theme contract and one active theme against current source — [Architecture L538–L540](ARCHITECTURE.md#L538-L540)
+  - [ ] 8.2 Cache resolved tokens by revision — [#72](https://github.com/YoungLionOrganization/LeoMiniGames/issues/72) — [Architecture L543–L549](ARCHITECTURE.md#L543-L549)
+  - [ ] 8.3 Validate essential typed overrides — [#73](https://github.com/YoungLionOrganization/LeoMiniGames/issues/73) — [Architecture L551–L557](ARCHITECTURE.md#L551-L557)
+  - [ ] 8.4 Validate nested surface structures — [#74](https://github.com/YoungLionOrganization/LeoMiniGames/issues/74) — [Architecture L559–L565](ARCHITECTURE.md#L559-L565)
+  - [ ] 8.5 Confine theme assets — [#75](https://github.com/YoungLionOrganization/LeoMiniGames/issues/75) — [Architecture L567–L573](ARCHITECTURE.md#L567-L573)
+  - [ ] 8.6 Provide contrast and high-contrast recovery — [#76](https://github.com/YoungLionOrganization/LeoMiniGames/issues/76) — [Architecture L575–L581](ARCHITECTURE.md#L575-L581)
+  - [ ] 8.7 Preview theme without global activation — [#77](https://github.com/YoungLionOrganization/LeoMiniGames/issues/77) — [Architecture L583–L589](ARCHITECTURE.md#L583-L589)
+  - [ ] 8.8 Recover interrupted theme update — [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) — [Architecture L591–L597](ARCHITECTURE.md#L591-L597)
+  - [ ] 8.9 Complete semantic token coverage — [Architecture L599–L603](ARCHITECTURE.md#L599-L603)
+  - [ ] 8.10 Qualify theme SDK and market UX — [Architecture L605–L609](ARCHITECTURE.md#L605-L609)
+
+### 9. Input, viewport and accessibility (P1)
+
+- [ ] 9.0 Input, viewport and accessibility — [Architecture L611–L615](ARCHITECTURE.md#L611-L615)
+  - [ ] 9.1 Track physical and virtual action ownership — [#31](https://github.com/YoungLionOrganization/LeoMiniGames/issues/31) — [Architecture L617–L623](ARCHITECTURE.md#L617-L623)
+  - [ ] 9.2 Reset virtual joystick when unavailable — [#90](https://github.com/YoungLionOrganization/LeoMiniGames/issues/90) — [Architecture L625–L631](ARCHITECTURE.md#L625-L631)
+  - [ ] 9.3 Handle landscape and side safe areas — [#32](https://github.com/YoungLionOrganization/LeoMiniGames/issues/32) — [Architecture L633–L639](ARCHITECTURE.md#L633-L639)
+  - [ ] 9.4 Make shared pressable controls keyboard operable — [#87](https://github.com/YoungLionOrganization/LeoMiniGames/issues/87) — [Architecture L641–L647](ARCHITECTURE.md#L641-L647)
+  - [ ] 9.5 Expose localized accessible action names — [#88](https://github.com/YoungLionOrganization/LeoMiniGames/issues/88) — [Architecture L649–L655](ARCHITECTURE.md#L649-L655)
+  - [ ] 9.6 Cover RTL and large-text layouts — [#89](https://github.com/YoungLionOrganization/LeoMiniGames/issues/89) — [Architecture L657–L663](ARCHITECTURE.md#L657-L663)
+  - [ ] 9.7 Fix Chess Arena layout — [#13](https://github.com/YoungLionOrganization/LeoMiniGames/issues/13) — [Architecture L665–L671](ARCHITECTURE.md#L665-L671)
+  - [ ] 9.8 Audit Minesweeper and all game layouts — [Architecture L673–L677](ARCHITECTURE.md#L673-L677)
+
+### 10. Audio, haptics and resource performance (P1)
+
+- [ ] 10.0 Audio, haptics and resource performance — [Architecture L679–L683](ARCHITECTURE.md#L679-L683)
+  - [ ] 10.1 Bound decoded audio memory — [#53](https://github.com/YoungLionOrganization/LeoMiniGames/issues/53) — [Architecture L685–L691](ARCHITECTURE.md#L685-L691)
+  - [ ] 10.2 Define repeated effect polyphony — [#54](https://github.com/YoungLionOrganization/LeoMiniGames/issues/54) — [Architecture L693–L699](ARCHITECTURE.md#L693-L699)
+  - [ ] 10.3 Recover from output-device and audio interruptions — [#55](https://github.com/YoungLionOrganization/LeoMiniGames/issues/55) — [Architecture L701–L707](ARCHITECTURE.md#L701-L707)
+  - [ ] 10.4 Separate game mixer from global settings — [#56](https://github.com/YoungLionOrganization/LeoMiniGames/issues/56) — [Architecture L709–L715](ARCHITECTURE.md#L709-L715)
+  - [ ] 10.5 Preserve audio/haptic lifecycle and cache identity — [Architecture L717–L721](ARCHITECTURE.md#L717-L721)
+  - [ ] 10.6 Benchmark startup, memory and frame time — [Architecture L723–L727](ARCHITECTURE.md#L723-L727)
+  - [ ] 10.7 Adopt adaptive resource lifetime policies — [Architecture L729–L733](ARCHITECTURE.md#L729-L733)
+
+### 11. Localization and developer SDK quality (P1)
+
+- [ ] 11.0 Localization and developer SDK quality — [Architecture L735–L739](ARCHITECTURE.md#L735-L739)
+  - [ ] 11.1 Validate C++ and QML translation coverage — [#91](https://github.com/YoungLionOrganization/LeoMiniGames/issues/91) — [Architecture L741–L747](ARCHITECTURE.md#L741-L747)
+  - [ ] 11.2 Support locale-aware plural categories — [#47](https://github.com/YoungLionOrganization/LeoMiniGames/issues/47) — [Architecture L749–L755](ARCHITECTURE.md#L749-L755)
+  - [ ] 11.3 Bound translation cache and malformed bundles — [#49](https://github.com/YoungLionOrganization/LeoMiniGames/issues/49) — [Architecture L757–L763](ARCHITECTURE.md#L757-L763)
+  - [ ] 11.4 Maintain SDK quickstarts and schemas — [Architecture L765–L769](ARCHITECTURE.md#L765-L769)
+  - [ ] 11.5 Keep translations and presentation data separated — [Architecture L771–L775](ARCHITECTURE.md#L771-L775)
+  - [ ] 11.6 Design creator tooling and diagnostics — [Architecture L777–L781](ARCHITECTURE.md#L777-L781)
+
+### 12. Developer Lab, diagnostics and identity (P0)
+
+- [ ] 12.0 Developer Lab, diagnostics and identity — [Architecture L783–L787](ARCHITECTURE.md#L783-L787)
+  - [ ] 12.1 Expire and revalidate developer authentication — [#95](https://github.com/YoungLionOrganization/LeoMiniGames/issues/95) — [Architecture L789–L795](ARCHITECTURE.md#L789-L795)
+  - [ ] 12.2 Prevent deferred RCC cleanup from retiring new import — [#29](https://github.com/YoungLionOrganization/LeoMiniGames/issues/29) — [Architecture L797–L803](ARCHITECTURE.md#L797-L803)
+  - [ ] 12.3 Isolate diagnostics by engine generation — [#50](https://github.com/YoungLionOrganization/LeoMiniGames/issues/50) — [Architecture L805–L811](ARCHITECTURE.md#L805-L811)
+  - [ ] 12.4 Bound diagnostic bytes and redact private fields — [#51](https://github.com/YoungLionOrganization/LeoMiniGames/issues/51) — [Architecture L813–L819](ARCHITECTURE.md#L813-L819)
+  - [ ] 12.5 Rate-limit GUI-thread diagnostic writes — [#52](https://github.com/YoungLionOrganization/LeoMiniGames/issues/52) — [Architecture L821–L827](ARCHITECTURE.md#L821-L827)
+  - [ ] 12.6 Deliver opt-in crash/feedback flow — [Architecture L829–L833](ARCHITECTURE.md#L829-L833)
+  - [ ] 12.7 Define publisher review workflow — [Architecture L835–L839](ARCHITECTURE.md#L835-L839)
+
+### 13. Built-in games and content expansion (P1)
+
+- [ ] 13.0 Built-in games and content expansion — [Architecture L841–L845](ARCHITECTURE.md#L841-L845)
+  - [ ] 13.1 Add deterministic built-in rule fixtures — [#94](https://github.com/YoungLionOrganization/LeoMiniGames/issues/94) — [Architecture L847–L853](ARCHITECTURE.md#L847-L853)
+  - [ ] 13.2 Update Minesweeper cells incrementally — [#93](https://github.com/YoungLionOrganization/LeoMiniGames/issues/93) — [Architecture L855–L861](ARCHITECTURE.md#L855-L861)
+  - [ ] 13.3 Qualify existing six built-ins — [Architecture L863–L867](ARCHITECTURE.md#L863-L867)
+  - [ ] 13.4 Expand game library through SDK first — [Architecture L869–L873](ARCHITECTURE.md#L869-L873)
+  - [ ] 13.5 Plan more advanced content and multiplayer — [Architecture L875–L879](ARCHITECTURE.md#L875-L879)
+
+### 14. Update service and installer lifecycle (P0)
+
+- [ ] 14.0 Update service and installer lifecycle — [Architecture L881–L885](ARCHITECTURE.md#L881-L885)
+  - [ ] 14.1 Verify signed update metadata freshness — [#83](https://github.com/YoungLionOrganization/LeoMiniGames/issues/83) — [Architecture L887–L893](ARCHITECTURE.md#L887-L893)
+  - [ ] 14.2 Provide package-manager-aware Linux updates — [#84](https://github.com/YoungLionOrganization/LeoMiniGames/issues/84) — [Architecture L895–L901](ARCHITECTURE.md#L895-L901)
+  - [ ] 14.3 Validate update metadata and request ownership — [Architecture L903–L907](ARCHITECTURE.md#L903-L907)
+  - [ ] 14.4 Exercise QtIFW maintenance lifecycle — [Architecture L909–L913](ARCHITECTURE.md#L909-L913)
+  - [ ] 14.5 Test portable and distro package servicing — [Architecture L915–L919](ARCHITECTURE.md#L915-L919)
+  - [ ] 14.6 Reconcile published release metadata — [Architecture L921–L925](ARCHITECTURE.md#L921-L925)
+  - [ ] 14.7 Validate download-to-update journey — [Architecture L927–L931](ARCHITECTURE.md#L927-L931)
+
+### 15. Cross-platform build and physical QA (P0)
+
+- [ ] 15.0 Cross-platform build and physical QA — [Architecture L933–L937](ARCHITECTURE.md#L933-L937)
+  - [ ] 15.1 Retain C++20 and Qt 6.8 source floor — [Architecture L939–L941](ARCHITECTURE.md#L939-L941)
+    - [x] 15.1.1 Declare C++20 and Qt 6.8 source floor in CMake — baseline: CMakeLists.txt declares C++20 and Qt 6.8 — [Architecture L943–L947](ARCHITECTURE.md#L943-L947)
+    - [ ] 15.1.2 Verify retain C++20 and Qt 6.8 source floor against current source — [Architecture L949–L951](ARCHITECTURE.md#L949-L951)
+  - [ ] 15.2 Qualify Qt 6.12 and release kit migration — [Architecture L954–L958](ARCHITECTURE.md#L954-L958)
+  - [ ] 15.3 Resolve Android universal Maven 429 — [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) — [Architecture L960–L966](ARCHITECTURE.md#L960-L966)
+  - [ ] 15.4 Resolve Android catalog HTTPS HTTP 403 — [#17](https://github.com/YoungLionOrganization/LeoMiniGames/issues/17) — [Architecture L968–L974](ARCHITECTURE.md#L968-L974)
+  - [ ] 15.5 Qualify physical Android ARM and low-memory devices — [Architecture L976–L980](ARCHITECTURE.md#L976-L980)
+  - [ ] 15.6 Qualify Linux package matrix — [Architecture L982–L986](ARCHITECTURE.md#L982-L986)
+  - [ ] 15.7 Qualify Windows baseline/AVX2/ARM64 — [Architecture L988–L992](ARCHITECTURE.md#L988-L992)
+  - [ ] 15.8 Qualify macOS Intel/arm64/universal — [Architecture L994–L998](ARCHITECTURE.md#L994-L998)
+  - [ ] 15.9 Qualify iOS/iPadOS device and simulator — [Architecture L1000–L1004](ARCHITECTURE.md#L1000-L1004)
+  - [ ] 15.10 Prepare HarmonyOS as experimental — [Architecture L1006–L1010](ARCHITECTURE.md#L1006-L1010)
+  - [ ] 15.11 Keep platform QA source/digest bound — [Architecture L1012–L1016](ARCHITECTURE.md#L1012-L1016)
+
+### 16. Release engineering and package repository (P0)
+
+- [ ] 16.0 Release engineering and package repository — [Architecture L1018–L1022](ARCHITECTURE.md#L1018-L1022)
+  - [ ] 16.1 Preserve protected manual publication — [Architecture L1024–L1026](ARCHITECTURE.md#L1024-L1026)
+    - [x] 16.1.1 Document protected manual release policy — baseline: RELEASES.md documents guarded manual policy — [Architecture L1028–L1032](ARCHITECTURE.md#L1028-L1032)
+    - [ ] 16.1.2 Verify preserve protected manual publication against current source — [Architecture L1034–L1036](ARCHITECTURE.md#L1034-L1036)
+  - [ ] 16.2 Pin release build environment inputs — [#96](https://github.com/YoungLionOrganization/LeoMiniGames/issues/96) — [Architecture L1039–L1045](ARCHITECTURE.md#L1039-L1045)
+  - [ ] 16.3 Verify clean native repository clients — [#97](https://github.com/YoungLionOrganization/LeoMiniGames/issues/97) — [Architecture L1047–L1053](ARCHITECTURE.md#L1047-L1053)
+  - [ ] 16.4 Generate independent SBOM and provenance — [#98](https://github.com/YoungLionOrganization/LeoMiniGames/issues/98) — [Architecture L1055–L1061](ARCHITECTURE.md#L1055-L1061)
+  - [ ] 16.5 Validate update archive sizes and integrity — [#99](https://github.com/YoungLionOrganization/LeoMiniGames/issues/99) — [Architecture L1063–L1069](ARCHITECTURE.md#L1063-L1069)
+  - [ ] 16.6 Unblock Snap channel publication — [#19](https://github.com/YoungLionOrganization/LeoMiniGames/issues/19) — [Architecture L1071–L1077](ARCHITECTURE.md#L1071-L1077)
+  - [ ] 16.7 Unblock OBS source publication — [#20](https://github.com/YoungLionOrganization/LeoMiniGames/issues/20) — [Architecture L1079–L1085](ARCHITECTURE.md#L1079-L1085)
+  - [ ] 16.8 Optimize shared package storage — [Architecture L1087–L1091](ARCHITECTURE.md#L1087-L1091)
+  - [ ] 16.9 Design safe Worker/R2 migration — [Architecture L1093–L1097](ARCHITECTURE.md#L1093-L1097)
+  - [ ] 16.10 Keep artifact and release identity atomic — [Architecture L1099–L1103](ARCHITECTURE.md#L1099-L1103)
+  - [ ] 16.11 Define storage and distribution budgets — [Architecture L1105–L1109](ARCHITECTURE.md#L1105-L1109)
+  - [ ] 16.12 Qualify official store readiness — [Architecture L1111–L1115](ARCHITECTURE.md#L1111-L1115)
+
+### 17. Website, catalog backend and service ownership (P0)
+
+- [ ] 17.0 Website, catalog backend and service ownership — [Architecture L1117–L1121](ARCHITECTURE.md#L1117-L1121)
+  - [ ] 17.1 Establish legacy PHP backend ownership — [#100](https://github.com/YoungLionOrganization/LeoMiniGames/issues/100) — [Architecture L1123–L1129](ARCHITECTURE.md#L1123-L1129)
+  - [ ] 17.2 Verify publication authentication and audit lifecycle — [#101](https://github.com/YoungLionOrganization/LeoMiniGames/issues/101) — [Architecture L1131–L1137](ARCHITECTURE.md#L1131-L1137)
+  - [ ] 17.3 Verify live catalog and developer portal availability — [Architecture L1139–L1143](ARCHITECTURE.md#L1139-L1143)
+  - [ ] 17.4 Validate backend schema and transport — [Architecture L1145–L1149](ARCHITECTURE.md#L1145-L1149)
+  - [ ] 17.5 Audit website download and content parity — [Architecture L1151–L1155](ARCHITECTURE.md#L1151-L1155)
+  - [ ] 17.6 Define monitoring and incident response — [Architecture L1157–L1161](ARCHITECTURE.md#L1157-L1161)
+
+### 18. Future YLSpec / YLPlugin / YLPkg integration (P2)
+
+- [ ] 18.0 Future YLSpec / YLPlugin / YLPkg integration — [Architecture L1163–L1167](ARCHITECTURE.md#L1163-L1167)
+  - [ ] 18.1 Specify inert inspection adapter — [Architecture L1169–L1173](ARCHITECTURE.md#L1169-L1173)
+  - [ ] 18.2 Define wrapped RCC compatibility — [Architecture L1175–L1179](ARCHITECTURE.md#L1175-L1179)
+  - [ ] 18.3 Define multi-host entrypoint selection — [Architecture L1181–L1185](ARCHITECTURE.md#L1181-L1185)
+  - [ ] 18.4 Version permission registry — [Architecture L1187–L1191](ARCHITECTURE.md#L1187-L1191)
+  - [ ] 18.5 Review compression/encryption/container limits — [Architecture L1193–L1197](ARCHITECTURE.md#L1193-L1197)
+  - [ ] 18.6 Specify optional dependency delivery — [Architecture L1199–L1203](ARCHITECTURE.md#L1199-L1203)
+  - [ ] 18.7 Gate future public associations — [Architecture L1205–L1209](ARCHITECTURE.md#L1205-L1209)
+
+### 19. Future visual assets and platform expansion (P2)
+
+- [ ] 19.0 Future visual assets and platform expansion — [Architecture L1211–L1215](ARCHITECTURE.md#L1211-L1215)
+  - [ ] 19.1 Finalize .ylpix wire decisions — [Architecture L1217–L1221](ARCHITECTURE.md#L1217-L1221)
+  - [ ] 19.2 Finalize .ylpxm model decisions — [Architecture L1223–L1227](ARCHITECTURE.md#L1223-L1227)
+  - [ ] 19.3 Implement bounded inert decoder only after spec approval — [Architecture L1229–L1233](ARCHITECTURE.md#L1229-L1233)
+  - [ ] 19.4 Qualify pixel fixtures and performance — [Architecture L1235–L1239](ARCHITECTURE.md#L1235-L1239)
+  - [ ] 19.5 Evaluate web and additional OS targets — [Architecture L1241–L1245](ARCHITECTURE.md#L1241-L1245)
+
+### 20. Product milestones and creator ecosystem (P2)
+
+- [ ] 20.0 Product milestones and creator ecosystem — [Architecture L1247–L1251](ARCHITECTURE.md#L1247-L1251)
+  - [ ] 20.1 Keep ad-free core product — [Architecture L1253–L1257](ARCHITECTURE.md#L1253-L1257)
+  - [ ] 20.2 Prepare creator marketplace lifecycle — [Architecture L1259–L1263](ARCHITECTURE.md#L1259-L1263)
+  - [ ] 20.3 Evaluate optional premium content and supporter model — [Architecture L1265–L1269](ARCHITECTURE.md#L1265-L1269)
+  - [ ] 20.4 Define v0.8 feature scope — [Architecture L1271–L1275](ARCHITECTURE.md#L1271-L1275)
+  - [ ] 20.5 Define beta, RC and 1.0 gates — [Architecture L1277–L1281](ARCHITECTURE.md#L1277-L1281)
+  - [ ] 20.6 Define optional later service tiers — [Architecture L1283–L1287](ARCHITECTURE.md#L1283-L1287)
+
+### 21. Verification, governance and agent workflow (P0)
+
+- [ ] 21.0 Verification, governance and agent workflow — [Architecture L1289–L1293](ARCHITECTURE.md#L1289-L1293)
+  - [ ] 21.1 Maintain stable IDs and architecture links — [Architecture L1295–L1299](ARCHITECTURE.md#L1295-L1299)
+  - [ ] 21.2 Preserve owner atomic commit and license policy — [Architecture L1301–L1303](ARCHITECTURE.md#L1301-L1303)
+    - [x] 21.2.1 Document atomic commit and source-available licensing policy — baseline: AGENTS.md and LICENSING.md document policy — [Architecture L1305–L1309](ARCHITECTURE.md#L1305-L1309)
+    - [ ] 21.2.2 Verify preserve owner atomic commit and license policy against current source — [Architecture L1311–L1313](ARCHITECTURE.md#L1311-L1313)
+  - [ ] 21.3 Map every open issue to a brief — [Architecture L1316–L1320](ARCHITECTURE.md#L1316-L1320)
+  - [ ] 21.4 Require evidence for checkbox completion — [Architecture L1322–L1326](ARCHITECTURE.md#L1322-L1326)
+  - [ ] 21.5 Add sanitizer/fuzz/static gates — [Architecture L1328–L1332](ARCHITECTURE.md#L1328-L1332)
+  - [ ] 21.6 Separate platform and release evidence — [Architecture L1334–L1338](ARCHITECTURE.md#L1334-L1338)
+  - [ ] 21.7 Maintain milestone dependency and evidence review — [Architecture L1340–L1344](ARCHITECTURE.md#L1340-L1344)
+
+## Open issue coverage
+
+Snapshot from GitHub open issues (not PRs), 2026-12-13. Links are references, not issue state changes. No issues were created, closed or relabeled.
+
+| Issue | Brief |
+| --- | --- |
+| [#35](https://github.com/YoungLionOrganization/LeoMiniGames/issues/35) | 1.4 |
+| [#33](https://github.com/YoungLionOrganization/LeoMiniGames/issues/33) | 1.5 |
+| [#68](https://github.com/YoungLionOrganization/LeoMiniGames/issues/68) | 2.3 |
+| [#57](https://github.com/YoungLionOrganization/LeoMiniGames/issues/57) | 3.3 |
+| [#82](https://github.com/YoungLionOrganization/LeoMiniGames/issues/82) | 4.2 |
+| [#78](https://github.com/YoungLionOrganization/LeoMiniGames/issues/78) | 4.3 |
+| [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) | 4.4 |
+| [#81](https://github.com/YoungLionOrganization/LeoMiniGames/issues/81) | 4.5 |
+| [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) | 4.7 |
+| [#43](https://github.com/YoungLionOrganization/LeoMiniGames/issues/43) | 4.8 |
+| [#44](https://github.com/YoungLionOrganization/LeoMiniGames/issues/44) | 4.9 |
+| [#24](https://github.com/YoungLionOrganization/LeoMiniGames/issues/24) | 4.10 |
+| [#26](https://github.com/YoungLionOrganization/LeoMiniGames/issues/26) | 5.1 |
+| [#27](https://github.com/YoungLionOrganization/LeoMiniGames/issues/27) | 5.2 |
+| [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) | 5.3 |
+| [#63](https://github.com/YoungLionOrganization/LeoMiniGames/issues/63) | 5.4 |
+| [#64](https://github.com/YoungLionOrganization/LeoMiniGames/issues/64) | 5.5 |
+| [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) | 5.6 |
+| [#66](https://github.com/YoungLionOrganization/LeoMiniGames/issues/66) | 5.7 |
+| [#67](https://github.com/YoungLionOrganization/LeoMiniGames/issues/67) | 5.8 |
+| [#58](https://github.com/YoungLionOrganization/LeoMiniGames/issues/58) | 6.2 |
+| [#59](https://github.com/YoungLionOrganization/LeoMiniGames/issues/59) | 6.3 |
+| [#60](https://github.com/YoungLionOrganization/LeoMiniGames/issues/60) | 6.4 |
+| [#61](https://github.com/YoungLionOrganization/LeoMiniGames/issues/61) | 6.5 |
+| [#71](https://github.com/YoungLionOrganization/LeoMiniGames/issues/71) | 7.2 |
+| [#70](https://github.com/YoungLionOrganization/LeoMiniGames/issues/70) | 7.3 |
+| [#69](https://github.com/YoungLionOrganization/LeoMiniGames/issues/69) | 7.4 |
+| [#72](https://github.com/YoungLionOrganization/LeoMiniGames/issues/72) | 8.2 |
+| [#73](https://github.com/YoungLionOrganization/LeoMiniGames/issues/73) | 8.3 |
+| [#74](https://github.com/YoungLionOrganization/LeoMiniGames/issues/74) | 8.4 |
+| [#75](https://github.com/YoungLionOrganization/LeoMiniGames/issues/75) | 8.5 |
+| [#76](https://github.com/YoungLionOrganization/LeoMiniGames/issues/76) | 8.6 |
+| [#77](https://github.com/YoungLionOrganization/LeoMiniGames/issues/77) | 8.7 |
+| [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) | 8.8 |
+| [#31](https://github.com/YoungLionOrganization/LeoMiniGames/issues/31) | 9.1 |
+| [#90](https://github.com/YoungLionOrganization/LeoMiniGames/issues/90) | 9.2 |
+| [#32](https://github.com/YoungLionOrganization/LeoMiniGames/issues/32) | 9.3 |
+| [#87](https://github.com/YoungLionOrganization/LeoMiniGames/issues/87) | 9.4 |
+| [#88](https://github.com/YoungLionOrganization/LeoMiniGames/issues/88) | 9.5 |
+| [#89](https://github.com/YoungLionOrganization/LeoMiniGames/issues/89) | 9.6 |
+| [#13](https://github.com/YoungLionOrganization/LeoMiniGames/issues/13) | 9.7 |
+| [#53](https://github.com/YoungLionOrganization/LeoMiniGames/issues/53) | 10.1 |
+| [#54](https://github.com/YoungLionOrganization/LeoMiniGames/issues/54) | 10.2 |
+| [#55](https://github.com/YoungLionOrganization/LeoMiniGames/issues/55) | 10.3 |
+| [#56](https://github.com/YoungLionOrganization/LeoMiniGames/issues/56) | 10.4 |
+| [#91](https://github.com/YoungLionOrganization/LeoMiniGames/issues/91) | 11.1 |
+| [#47](https://github.com/YoungLionOrganization/LeoMiniGames/issues/47) | 11.2 |
+| [#49](https://github.com/YoungLionOrganization/LeoMiniGames/issues/49) | 11.3 |
+| [#95](https://github.com/YoungLionOrganization/LeoMiniGames/issues/95) | 12.1 |
+| [#29](https://github.com/YoungLionOrganization/LeoMiniGames/issues/29) | 12.2 |
+| [#50](https://github.com/YoungLionOrganization/LeoMiniGames/issues/50) | 12.3 |
+| [#51](https://github.com/YoungLionOrganization/LeoMiniGames/issues/51) | 12.4 |
+| [#52](https://github.com/YoungLionOrganization/LeoMiniGames/issues/52) | 12.5 |
+| [#94](https://github.com/YoungLionOrganization/LeoMiniGames/issues/94) | 13.1 |
+| [#93](https://github.com/YoungLionOrganization/LeoMiniGames/issues/93) | 13.2 |
+| [#83](https://github.com/YoungLionOrganization/LeoMiniGames/issues/83) | 14.1 |
+| [#84](https://github.com/YoungLionOrganization/LeoMiniGames/issues/84) | 14.2 |
+| [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) | 15.3 |
+| [#17](https://github.com/YoungLionOrganization/LeoMiniGames/issues/17) | 15.4 |
+| [#96](https://github.com/YoungLionOrganization/LeoMiniGames/issues/96) | 16.2 |
+| [#97](https://github.com/YoungLionOrganization/LeoMiniGames/issues/97) | 16.3 |
+| [#98](https://github.com/YoungLionOrganization/LeoMiniGames/issues/98) | 16.4 |
+| [#99](https://github.com/YoungLionOrganization/LeoMiniGames/issues/99) | 16.5 |
+| [#19](https://github.com/YoungLionOrganization/LeoMiniGames/issues/19) | 16.6 |
+| [#20](https://github.com/YoungLionOrganization/LeoMiniGames/issues/20) | 16.7 |
+| [#100](https://github.com/YoungLionOrganization/LeoMiniGames/issues/100) | 17.1 |
+| [#101](https://github.com/YoungLionOrganization/LeoMiniGames/issues/101) | 17.2 |
+
+## Evidence ledger maintenance
+
+For completed work append evidence to the leaf or a linked status report: revision, source paths, test/fixture, environment, command, expected and actual result, remaining gaps. For historical checked documentation/configuration facts no execution is asserted. Before publication reconcile the exact candidate with release/assets.json, platform QA and guarded workflow rules.
