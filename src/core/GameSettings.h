@@ -22,6 +22,7 @@ public:
     Q_INVOKABLE void clear();
     void activate(const QString &gameId, const QVariantMap &schema = QVariantMap{});
 signals:
+    void schemaRejected(const QString &key);
     void gameChanged();
     void valueChanged(const QString &key, const QVariant &value);
 private:

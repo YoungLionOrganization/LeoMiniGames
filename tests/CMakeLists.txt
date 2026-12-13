@@ -231,3 +231,7 @@ set_tests_properties(sdk_examples PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 if(NOT ANDROID AND NOT IOS)
     add_subdirectory(${CMAKE_SOURCE_DIR}/native-sdk/ExampleNativeGame ${CMAKE_CURRENT_BINARY_DIR}/native-sdk-example)
 endif()
+
+add_executable(test_settings_schema test_settings_schema.cpp)
+target_link_libraries(test_settings_schema PRIVATE lmg_core)
+add_test(NAME settings_schema COMMAND test_settings_schema)

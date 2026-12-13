@@ -89,6 +89,7 @@ Methods:
 
 Signals:
 
+- `void schemaRejected(const QString &key)`
 - `void gameChanged()`
 - `void valueChanged(const QString &key, const QVariant &value)`
 
