@@ -36,6 +36,7 @@ int main(int argc, char **argv)
     bad.close();
     if (manager.importRcc(QUrl::fromLocalFile(bad.fileName())) || manager.packageInfo() != original
         || !manager.launchImported()) qFatal("malformed replacement retired the active import");
+    if (cache.entryList(QDir::Files).size() != 1) qFatal("malformed candidate left a cache file");
     manager.setPackageCloseGuard([](const QString &) { return false; });
     if (manager.importRcc(source) || !manager.launchImported()) qFatal("close veto lost the import");
     manager.setPackageCloseGuard({});
