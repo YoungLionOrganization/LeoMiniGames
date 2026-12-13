@@ -68,7 +68,7 @@ QJsonObject GameI18n::loadLocale(const QString &locale) const
         m_lru.append(code);
         return cached->object;
     }
-    if (m_gameId.isEmpty()) return {};
+    if (m_gameId.isEmpty()) return QJsonObject{};
     QJsonObject object;
     QString issue;
     qint64 weight = kCacheEntryOverhead;
