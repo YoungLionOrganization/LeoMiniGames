@@ -233,7 +233,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.4 Bound in-memory value complexity
 
-**Contract:** Bound in-memory value complexity. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** GameSave checks native and JavaScript values, migration output and aggregate snapshot cost before replacing state. See docs/SAVE_SYSTEM.md for supported types and limits. **Evidence:** `6a3bb7efefd53cbfa33f614b75418a69f9a8188a` · Debian 13 / Qt 6.8.2 · src/core/GameSave.cpp · direct g++ builds of tests/test_save_safety.cpp and tests/test_builtin_persistence.cpp passed 158 and 77 assertions respectively (offscreen). Remote CI pending.
 
 **Acceptance:** Enforce aggregate nodes, nesting, key/string lengths and serialization budget before writing; failure preserves last good state.
 

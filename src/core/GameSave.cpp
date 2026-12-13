@@ -16,6 +16,7 @@
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QJSEngine>
+#include <QJSValueIterator>
 #include <limits>
 
 namespace {
@@ -69,32 +70,141 @@ QString GameSave::backupPath(const QString &slot) const { const QString p = slot
 QVariant GameSave::get(const QString &key) const { return get(key, QVariant{}); }
 QVariant GameSave::get(const QString &key, const QVariant &fallback) const { return m_payload.value(key, fallback); }
 namespace {
-QVariant saveSnapshot(const QVariant &value, int depth, bool &ok)
-{
-    if (depth > 64) { ok = false; return QVariant{}; }
-    if (value.metaType() == QMetaType::fromType<QJSValue>())
-        return saveSnapshot(value.value<QJSValue>().toVariant(), depth + 1, ok);
-    if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
-        QVariantMap result = value.toMap();
-        for (auto it = result.begin(); it != result.end(); ++it) it.value() = saveSnapshot(it.value(), depth + 1, ok);
-        return result;
+struct SnapshotBudget {
+    int nodes = 100000;
+    qint64 bytes = kMaxSaveBytes;
+
+    bool key(const QString &name)
+    {
+        bytes -= 9;
+        return name.size() <= 1024 && text(name);
     }
-    if (value.metaType() == QMetaType::fromType<QVariantList>()) {
-        QVariantList result = value.toList();
-        for (QVariant &item : result) item = saveSnapshot(item, depth + 1, ok);
-        return result;
+
+    bool text(const QString &s)
+    {
+        if (s.size() > 8 * 1024 * 1024 || s.size() > bytes) return false;
+        // Count UTF-8 without allocating an encoded copy.
+        for (QChar c : s) {
+            bytes -= c.unicode() < 128 ? 1 : c.unicode() < 2048 ? 2 : 3;
+            if (bytes < 0) return false;
+        }
+        return true;
     }
-    return value;
-}
+
+    bool snapshot(const QVariant &input, int depth, QVariant *out)
+    {
+        if (depth > 64 || nodes <= 0 || bytes < 9) return false;
+        QVariant value = input;
+        if (value.metaType() == QMetaType::fromType<QJSValue>()) {
+            const auto js = value.value<QJSValue>();
+            if (js.isQObject() || js.isCallable() || js.isError() || js.isRegExp()
+                || js.isDate() || js.isQMetaObject() || js.isUrl()) return false;
+            if (js.isObject()) {
+                --nodes;
+                bytes -= 9;
+                if (!out) return false;
+                if (js.isArray()) {
+                    const quint32 length = js.property(QStringLiteral("length")).toUInt();
+                    if (length > quint32(nodes)) return false;
+                    QVariantList list;
+                    for (quint32 i = 0; i < length; ++i) {
+                        QVariant item;
+                        if (!snapshot(QVariant::fromValue(js.property(i)), depth + 1, &item)) return false;
+                        list.append(item);
+                    }
+                    *out = list;
+                } else {
+                    QVariantMap map;
+                    QJSValueIterator it(js);
+                    while (it.hasNext()) {
+                        it.next();
+                        const QString key = it.name();
+                        if (!this->key(key) || nodes <= 0) return false;
+                        QVariant item;
+                        if (!snapshot(QVariant::fromValue(it.value()), depth + 1, &item)) return false;
+                        map.insert(key, item);
+                    }
+                    *out = map;
+                }
+                return true;
+            }
+            value = js.toVariant();
+        }
+        --nodes;
+        bytes -= 9; // Maximum CBOR scalar or container header.
+        switch (value.typeId()) {
+        case QMetaType::QVariantMap: {
+            const auto map = value.toMap();
+            if (map.size() > nodes) return false;
+            QVariantMap result;
+            for (auto it = map.cbegin(); it != map.cend(); ++it) {
+                QVariant item;
+                if (!key(it.key())
+                    || !snapshot(it.value(), depth + 1, out ? &item : nullptr)) return false;
+                if (out) result.insert(it.key(), item);
+            }
+            if (out) *out = result;
+            return true;
+        }
+        case QMetaType::QVariantList: {
+            const auto list = value.toList();
+            if (list.size() > nodes) return false;
+            QVariantList result;
+            for (const QVariant &entry : list) {
+                QVariant item;
+                if (!snapshot(entry, depth + 1, out ? &item : nullptr)) return false;
+                if (out) result.append(item);
+            }
+            if (out) *out = result;
+            return true;
+        }
+        case QMetaType::QStringList: {
+            const auto strings = value.toStringList();
+            if (strings.size() > nodes) return false;
+            for (const auto &s : strings)
+                if (!snapshot(s, depth + 1, nullptr)) return false;
+            break;
+        }
+        case QMetaType::QString:
+            if (!text(value.toString())) return false;
+            break;
+        case QMetaType::QByteArray:
+            if ((bytes -= value.toByteArray().size()) < 0) return false;
+            break;
+        case QMetaType::UnknownType:
+        case QMetaType::Nullptr:
+        case QMetaType::Bool:
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Float:
+        case QMetaType::Double:
+            break;
+        default:
+            return false;
+        }
+        if (out) *out = value;
+        return true;
+    }
+};
 }
 void GameSave::set(const QString &key, const QVariant &value)
 {
     if (key.isEmpty()) return;
     const quint64 generation = m_generation;
-    bool ok = true;
-    const QVariant snapshot = saveSnapshot(value, 0, ok);
+    SnapshotBudget budget;
+    budget.bytes -= 9; // Root map header.
+    QVariant snapshot;
+    bool ok = budget.key(key) && budget.snapshot(value, 0, &snapshot);
     if (generation != m_generation) return;
-    if (!ok) { setError(QStringLiteral("Save value exceeds the nesting limit.")); return; }
+    // Getters may have changed other keys. Charge the live state after conversion.
+    for (auto it = m_payload.cbegin(); ok && it != m_payload.cend(); ++it) {
+        if (it.key() == key) continue;
+        ok = budget.key(it.key())
+            && budget.snapshot(it.value(), 0, nullptr);
+    }
+    if (!ok) { setError(QStringLiteral("Unsupported save value or snapshot limit exceeded.")); return; }
     if (!m_payload.contains(key) || m_payload.value(key) != snapshot) {
         m_payload.insert(key, snapshot); m_dirty = true;
     }
@@ -272,8 +382,8 @@ bool GameSave::applyMigrations(QVariantMap &payload, int &version)
         const QJSValue output = migration.callback.call(args);
         if (generation != m_generation) return false;
         if (output.isError() || !output.isObject()) { setError(QStringLiteral("Save migration failed at schema %1.").arg(version)); return false; }
-        bool snapshotOk = true;
-        const QVariant snapshot = saveSnapshot(QVariant::fromValue(output), 0, snapshotOk);
+        QVariant snapshot;
+        const bool snapshotOk = SnapshotBudget{}.snapshot(QVariant::fromValue(output), 0, &snapshot);
         if (generation != m_generation) return false;
         if (!snapshotOk || snapshot.metaType() != QMetaType::fromType<QVariantMap>() || QCborValue::fromVariant(snapshot).toCbor().size() > kMaxSaveBytes) {
             setError(tr("Save migration produced invalid or oversized data.")); return false;
