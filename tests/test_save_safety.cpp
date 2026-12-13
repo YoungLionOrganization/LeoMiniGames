@@ -7,6 +7,8 @@
 #include <QJSEngine>
 #include <QDebug>
 #include <functional>
+#include <thread>
+#include <atomic>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -246,6 +248,41 @@ int main(int argc, char **argv) {
     check(errorReopened.load()&&errorReopened.get("marker")=="keep","replacement state persists after reentrant error notification");
     reopened.activate("..","1.0.0",1);check(!reopened.save(),"game id traversal rejected");
     reopened.activate("test_game","1.0.0",1);check(!reopened.save(".."),"dot-dot slot rejected");
+    GameSave limited(&paths);
+    limited.activate("quota", "1", 1);
+    for (int i = 0; i < 128; ++i)
+        check(limited.createSlot(QString::number(i)), "create within slot budget");
+    check(!limited.createSlot("overflow") && limited.lastError().contains("quota"), "reject excess slot");
+    check(limited.load("0") && limited.listSlots().size() == 128, "quota preserves existing slots");
+    limited.activate("other_game", "1", 1);
+    check(limited.createSlot("overflow"), "slot budget is per game");
+    const QString primary = paths.saves() + "/other_game/overflow.lmgsave";
+    limited.set("coins", 1);
+    check(limited.save("overflow"), "create quota fixture backup");
+    const QByteArray before = bytes(primary), oldBackup = bytes(primary + ".bak");
+    limited.setStorageLimits(1, before.size() + oldBackup.size() + 1);
+    limited.set("coins", 2);
+    check(!limited.save("overflow") && limited.lastError().contains("quota"), "budget includes staged backup");
+    check(!limited.restoreBackup("overflow"), "budget includes staged restore");
+    check(bytes(primary) == before && bytes(primary + ".bak") == oldBackup, "quota preserves both files");
+    check(limited.get("coins") == 2, "quota preserves memory");
+    check(QFile::remove(primary), "leave orphan backup");
+    limited.setStorageLimits(1, 4096);
+    check(!limited.createSlot("another"), "orphan backup occupies a slot");
+    check(limited.restoreBackup("overflow"), "restore fits same slot after increasing budget");
+    std::atomic<int> created{0};
+    auto create = [&](const QString &slot) {
+        AppPaths local(dir.path()+"/data", dir.path()+"/cache");
+        GameSave writer(&local);
+        writer.activate("parallel", "1", 1);
+        writer.setStorageLimits(1, 4096);
+        if (writer.createSlot(slot)) ++created;
+    };
+    std::thread first(create, QStringLiteral("one")), second(create, QStringLiteral("two"));
+    first.join();
+    second.join();
+    limited.activate("parallel", "1", 1);
+    check(created == 1 && limited.listSlots().size() == 1, "concurrent writers share quota");
     qInfo()<<"PASS:"<<count<<"save assertions";
 }
 #include "test_save_safety.moc"

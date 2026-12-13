@@ -7,6 +7,8 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QMutex>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -17,6 +19,8 @@
 #include <limits>
 
 namespace {
+// StorageLock excludes other host processes. Serialize local writers through commit.
+QRecursiveMutex saveMutation;
 const QByteArray kMagic("LMGSAVE\0", 8);
 constexpr quint32 kFormatVersion = 1;
 constexpr qint64 kMaxSaveBytes = 32LL * 1024LL * 1024LL;
@@ -153,16 +157,39 @@ GameSave::ReadResult GameSave::readFile(const QString &path) const
     return result;
 }
 
+void GameSave::setStorageLimits(int maxSlots, qint64 maxBytes)
+{
+    m_maxSlots = qMax(0, maxSlots);
+    m_maxBytes = qMax<qint64>(0, maxBytes);
+}
+
+bool GameSave::withinQuota(const QString &path, qint64 stagedBytes, bool rotateBackup)
+{
+    const QFileInfo target(path);
+    QSet<QString> primaries{target.fileName()};
+    qint64 freeBytes = m_maxBytes;
+    QDirIterator files(target.absolutePath(), {QStringLiteral("*.lmgsave"), QStringLiteral("*.lmgsave.bak")},
+                       QDir::Files | QDir::Hidden | QDir::System);
+    while (files.hasNext()) {
+        const QFileInfo info = files.nextFileInfo();
+        QString name = info.fileName();
+        if (name.endsWith(QStringLiteral(".bak"), Qt::CaseInsensitive)) name.chop(4);
+        primaries.insert(name);
+        if (primaries.size() > m_maxSlots || info.size() > freeBytes) return false;
+        freeBytes -= info.size();
+    }
+    // Backup commits first, releasing its old bytes before staging the primary.
+    if (rotateBackup) {
+        if (target.size() > freeBytes) return false;
+        freeBytes -= target.size();
+        freeBytes += QFileInfo(path + QStringLiteral(".bak")).size();
+    }
+    return primaries.size() <= m_maxSlots && stagedBytes <= freeBytes;
+}
+
 bool GameSave::writeFile(const QString &path, const QVariantMap &payload, int schema, bool makeBackup)
 {
     if (path.isEmpty()) return false;
-    if (makeBackup && QFile::exists(path)) {
-        const ReadResult existing = readFile(path);
-        if (existing.ok && !atomicCopy(path, path + QStringLiteral(".bak"))) {
-            setError(QStringLiteral("Could not create save backup."));
-            return false;
-        }
-    }
     const QByteArray payloadBytes = QCborValue::fromVariant(payload).toCbor();
     if (payloadBytes.size() > kMaxSaveBytes) { setError(QStringLiteral("Save payload is too large.")); return false; }
     QCborMap header;
@@ -174,6 +201,15 @@ bool GameSave::writeFile(const QString &path, const QVariantMap &payload, int sc
     header.insert(QStringLiteral("checksum"), QCryptographicHash::hash(payloadBytes, QCryptographicHash::Sha256));
     const QByteArray headerBytes = QCborValue(header).toCbor();
 
+    const bool rotate = makeBackup && QFile::exists(path) && readFile(path).ok;
+    if (!withinQuota(path, 12 + headerBytes.size() + payloadBytes.size(), rotate)) {
+        setError(QStringLiteral("Save slot or storage quota exceeded."));
+        return false;
+    }
+    if (rotate && !atomicCopy(path, path + QStringLiteral(".bak"))) {
+        setError(QStringLiteral("Could not create save backup."));
+        return false;
+    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) { setError(QStringLiteral("Could not open save file.")); return false; }
     if (file.write(kMagic) != kMagic.size() || file.write(u32be(static_cast<quint32>(headerBytes.size()))) != 4 ||
@@ -189,6 +225,7 @@ bool GameSave::save() { return save(QStringLiteral("autosave")); }
 
 bool GameSave::save(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
@@ -288,6 +325,7 @@ bool GameSave::load(const QString &slot)
 
 bool GameSave::createSlot(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
@@ -303,6 +341,7 @@ bool GameSave::createSlot(const QString &slot)
 
 bool GameSave::deleteSlot(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString primary = slotPath(slot);
@@ -377,6 +416,11 @@ bool GameSave::restoreBackup(const QString &slot)
     if (generation != m_generation) return false;
     // Validate/migrate before committing so a rejected recovery cannot replace
     // a newer primary, and retain the original backup after a successful restore.
+    QMutexLocker guard(&saveMutation);
+    if (!withinQuota(primary, QFileInfo(bak).size(), false)) {
+        setError(QStringLiteral("Save slot or storage quota exceeded."));
+        return false;
+    }
     if (!atomicCopy(bak, primary)) { setError(QStringLiteral("Backup restore failed.")); return false; }
     m_payload = backup.payload;
     m_currentSlot = slot;
@@ -403,6 +447,7 @@ void GameSave::activate(const QString &gameId, const QString &gameVersion, int s
 {
     if (m_gameId == gameId && m_gameVersion == gameVersion && m_schemaVersion == schemaVersion) return;
     const quint64 generation = ++m_generation;
+    if (m_gameId != gameId) setStorageLimits(DefaultSlots, DefaultBytes);
     m_gameId = gameId; m_gameVersion = gameVersion; m_schemaVersion = qMax(1, schemaVersion);
     m_loadedSchemaVersion = m_schemaVersion; m_currentSlot.clear(); m_payload.clear(); m_dirty = false; m_migrations.clear(); m_blockedSlots.clear(); m_recoveredSlots.clear(); setError(QString{});
     if (generation != m_generation) return;
