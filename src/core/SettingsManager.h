@@ -19,6 +19,7 @@ public:
     bool soundEnabled() const;
     qreal soundVolume() const;
     bool animationsEnabled() const;
+    bool fitsGameQuota(const QString &gameId, const QString &key, const QVariant &candidate) const;
 
     Q_INVOKABLE QVariant value(const QString &key) const;
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &fallback) const;

@@ -263,7 +263,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.8 Bound per-game settings storage
 
-**Contract:** Bound per-game settings storage. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Check GameSettings keys, values and aggregate namespace usage before writing. See docs/sdk/SETTINGS_API.md for the logical budget and recovery.
 
 **Acceptance:** Limit key count, key length, value complexity and total bytes; isolate games and handle malformed stored values.
 

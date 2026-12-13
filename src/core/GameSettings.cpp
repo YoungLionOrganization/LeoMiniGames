@@ -10,7 +10,7 @@ QVariantMap GameSettings::schema() const { return m_schema; }
 bool GameSettings::safeKey(const QString &key)
 {
     static const QRegularExpression rx(QStringLiteral("^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"));
-    return rx.match(key).hasMatch();
+    return !key.contains(QLatin1Char('\n')) && rx.match(key).hasMatch();
 }
 
 QString GameSettings::namespaced(const QString &key) const
@@ -33,8 +33,9 @@ QVariant GameSettings::value(const QString &key, const QVariant &fallback) const
 
 void GameSettings::setValue(const QString &key, const QVariant &value)
 {
+    if (key.size() > 192) return;
     const QString full = namespaced(key);
-    if (full.isEmpty() || !m_settings)
+    if (full.isEmpty() || !m_settings || !m_settings->fitsGameQuota(m_gameId, key, value))
         return;
     m_settings->setValue(full, value);
     emit valueChanged(key, value);

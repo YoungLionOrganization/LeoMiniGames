@@ -92,6 +92,14 @@ void LegacySettingsFacade::setValue(const QString &key, const QVariant &value)
     if (!m_settings)
         return;
     const QString mapped = storageKey(key);
+    const QString prefix = QStringLiteral("games/%1/settings/").arg(m_gameId);
+    if (mapped.startsWith(QStringLiteral("games/")) && mapped.contains(QStringLiteral("//"))) return;
+    if (mapped.startsWith(prefix)) {
+        const QString relative = mapped.mid(prefix.size());
+        if (relative.startsWith(QLatin1Char('/')) || relative.endsWith(QLatin1Char('/'))
+            || relative.contains(QStringLiteral("//"))
+            || !m_settings->fitsGameQuota(m_gameId, relative, value)) return;
+    }
     if (!mapped.isEmpty())
         m_settings->setValue(mapped, value);
 }

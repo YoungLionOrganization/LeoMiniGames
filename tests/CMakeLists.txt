@@ -16,6 +16,10 @@ target_include_directories(test_catalog_trust PRIVATE ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(test_catalog_trust PRIVATE Qt6::Core)
 add_test(NAME catalog_trust COMMAND test_catalog_trust)
 
+add_executable(test_settings_quota test_settings_quota.cpp)
+target_link_libraries(test_settings_quota PRIVATE lmg_core)
+add_test(NAME settings_quota COMMAND test_settings_quota)
+
 add_executable(test_game_runtime
     test_game_runtime.cpp
     ${CMAKE_SOURCE_DIR}/src/core/GameRuntime.cpp

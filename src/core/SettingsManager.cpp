@@ -78,3 +78,89 @@ void SettingsManager::setAnimationsEnabled(bool enabled)
     m_settings.setValue(QStringLiteral("ui/animations"), enabled);
     emit animationsEnabledChanged();
 }
+
+namespace {
+constexpr int MaxKeys = 256;
+constexpr int MaxValueBytes = 16 * 1024;
+constexpr int MaxTotalBytes = 256 * 1024;
+
+struct SettingBudget {
+    int remaining = MaxValueBytes;
+    int nodes = 1024;
+
+    bool charge(const QVariant &value, int depth = 0)
+    {
+        if (depth > 16 || --nodes < 0 || (remaining -= 8) < 0) return false;
+        switch (value.typeId()) {
+        case QMetaType::Bool:
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Float:
+        case QMetaType::Double:
+            return true;
+        case QMetaType::QString:
+            return text(value.toString());
+        case QMetaType::QByteArray: {
+            const auto size = value.toByteArray().size();
+            if (size > remaining) return false;
+            remaining -= int(size);
+            return true;
+        }
+        case QMetaType::QStringList: {
+            const auto list = value.toStringList();
+            if (list.size() > nodes) return false;
+            for (const auto &item : list)
+                if (!charge(item, depth + 1)) return false;
+            return true;
+        }
+        case QMetaType::QVariantList: {
+            const auto list = value.toList();
+            if (list.size() > nodes) return false;
+            for (const auto &item : list)
+                if (!charge(item, depth + 1)) return false;
+            return true;
+        }
+        case QMetaType::QVariantMap: {
+            const auto map = value.toMap();
+            if (map.size() > nodes) return false;
+            for (auto it = map.cbegin(); it != map.cend(); ++it)
+                if (!text(it.key()) || !charge(it.value(), depth + 1)) return false;
+            return true;
+        }
+        default:
+            return false;
+        }
+    }
+
+    bool text(const QString &s)
+    {
+        if (s.size() > remaining / 2) return false;
+        remaining -= 2 * int(s.size());
+        return true;
+    }
+};
+}
+
+bool SettingsManager::fitsGameQuota(const QString &gameId, const QString &key, const QVariant &candidate) const
+{
+    if (gameId.isEmpty() || key.isEmpty() || key.size() > 192) return false;
+    SettingBudget proposed;
+    if (!proposed.charge(candidate)) return false;
+    const QString group = QStringLiteral("games/%1/settings").arg(gameId);
+    m_settings.beginGroup(group);
+    const auto keys = m_settings.allKeys();
+    m_settings.endGroup();
+    if (keys.size() > MaxKeys || (keys.size() == MaxKeys && !keys.contains(key))) return false;
+    int remaining = MaxTotalBytes - int(key.size()) - (MaxValueBytes - proposed.remaining);
+    for (const auto &other : keys) {
+        if (other == key) continue;
+        SettingBudget existing;
+        if (other.size() > 192 || !existing.charge(m_settings.value(group + QLatin1Char('/') + other)))
+            return false;
+        remaining -= int(other.size()) + MaxValueBytes - existing.remaining;
+        if (remaining < 0) return false;
+    }
+    return true;
+}
