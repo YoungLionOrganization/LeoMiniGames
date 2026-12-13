@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameSave.h"
 #include "AppPaths.h"
+#include "PackagePaths.h"
 
 #include <QCborMap>
 #include <QCborValue>
@@ -53,18 +54,54 @@ QString GameSave::lastError() const { return m_lastError; }
 
 bool GameSave::safeToken(const QString &value)
 {
-    static const QRegularExpression rx(QStringLiteral("^[A-Za-z0-9_.-]{1,64}$"));
-    return value != QStringLiteral(".") && value != QStringLiteral("..") && !value.contains(QLatin1Char('\n')) && rx.match(value).hasMatch();
+    static const QRegularExpression rx(QStringLiteral("^[A-Za-z0-9_.-]{1,64}\\z"));
+    static const QRegularExpression device(
+        QStringLiteral("^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\\.|$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return rx.match(value).hasMatch() && !value.endsWith(QLatin1Char('.'))
+        && !device.match(value).hasMatch();
+}
+
+namespace {
+bool portableChild(const QDir &dir, const QString &name, bool directory)
+{
+    // Preserve legacy spelling. Even on case-sensitive volumes, refuse aliases
+    // that would identify the same file after moving the data to another OS.
+    if (!dir.isReadable()) return false;
+    const auto entries = dir.entryList({name}, QDir::AllEntries | QDir::Hidden | QDir::System
+                                      | QDir::NoDotAndDotDot, QDir::Unsorted);
+    const QFileInfo child(dir, name);
+    if (child.isSymLink() || child.isJunction()) return false;
+    if (entries.isEmpty()) return !child.exists();
+    return entries.size() == 1 && entries.first() == name
+        && (directory ? child.isDir() : child.isFile())
+        && PackagePaths::inside(dir.absolutePath(), child.absoluteFilePath());
+}
 }
 
 QString GameSave::gameDir() const
 {
     if (!m_paths || !safeToken(m_gameId)) return QString{};
-    const QString path = m_paths->saves() + QLatin1Char('/') + m_gameId;
-    QDir().mkpath(path);
+    const QDir root(m_paths->saves());
+    const QFileInfo info(root.absolutePath());
+    if (info.isSymLink() || info.isJunction() || !portableChild(root, m_gameId, true))
+        return QString{};
+    const QString path = root.filePath(m_gameId);
+    if (!QDir().mkpath(path) || !PackagePaths::inside(root.absolutePath(), path)) return QString{};
     return path;
 }
-QString GameSave::slotPath(const QString &slot) const { if(!safeToken(slot))return QString{};const QString dir=gameDir();return dir.isEmpty()?QString{}:dir+QLatin1Char('/')+slot+QStringLiteral(".lmgsave"); }
+
+QString GameSave::slotPath(const QString &slot) const
+{
+    if (!safeToken(slot)) return QString{};
+    const QString base = gameDir();
+    if (base.isEmpty()) return QString{};
+    const QDir dir(base);
+    const QString name = slot + QStringLiteral(".lmgsave");
+    if (!portableChild(dir, name, false) || !portableChild(dir, name + QStringLiteral(".bak"), false))
+        return QString{};
+    return dir.filePath(name);
+}
 QString GameSave::backupPath(const QString &slot) const { const QString p = slotPath(slot); return p.isEmpty() ? QString{} : p + QStringLiteral(".bak"); }
 
 QVariant GameSave::get(const QString &key) const { return get(key, QVariant{}); }
@@ -486,7 +523,33 @@ bool GameSave::deleteSlot(const QString &slot)
     setError(QString{});
     return generation == m_generation;
 }
-QStringList GameSave::listSlots() const { QStringList out; const QString dirPath=gameDir(); if(dirPath.isEmpty())return out; QDir dir(dirPath); const auto files = dir.entryList({QStringLiteral("*.lmgsave")}, QDir::Files, QDir::Name); for (const QString &f : files) out << f.left(f.size() - 8); return out; }
+QStringList GameSave::listSlots() const
+{
+    const QString base = gameDir();
+    if (base.isEmpty()) return QStringList{};
+    const auto files = QDir(base).entryInfoList(
+        {QStringLiteral("*.lmgsave"), QStringLiteral("*.lmgsave.bak")},
+        QDir::AllEntries | QDir::Hidden | QDir::System, QDir::Name);
+    QHash<QString, QString> spelling;
+    QSet<QString> blocked;
+    QStringList result;
+    for (const auto &info : files) {
+        const QString file = info.fileName();
+        const bool backup = file.endsWith(QStringLiteral(".bak"), Qt::CaseInsensitive);
+        const QString slot = file.chopped(backup ? 12 : 8);
+        const QString identity = slot.toLower();
+        if (!safeToken(slot) || !info.isFile() || info.isSymLink() || info.isJunction()
+            || file != slot + (backup ? QStringLiteral(".lmgsave.bak") : QStringLiteral(".lmgsave"))
+            || spelling.value(identity, slot) != slot) {
+            blocked.insert(identity);
+            continue;
+        }
+        spelling.insert(identity, slot);
+        if (!backup) result.append(slot);
+    }
+    result.removeIf([&blocked](const QString &slot) { return blocked.contains(slot.toLower()); });
+    return result;
+}
 bool GameSave::autosave() { if (m_gameId.isEmpty() || !m_dirty) return true; return forceSave(); }
 bool GameSave::forceSave() { return forceSave(QStringLiteral("autosave")); }
 bool GameSave::forceSave(const QString &slot)
@@ -516,14 +579,17 @@ bool GameSave::restoreBackup(const QString &slot)
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString bak = backupPath(slot); const QString primary = slotPath(slot);
+    if (bak.isEmpty() || primary.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
     ReadResult backup = readFile(bak);
-    if (bak.isEmpty() || !backup.ok) { setError(QStringLiteral("No valid backup exists.")); return false; }
+    if (!backup.ok) { setError(QStringLiteral("No valid backup exists.")); return false; }
     m_blockedSlots.insert(slot);
     int version = backup.schema;
     const int sourceSchema = version;
     if (version > m_schemaVersion) { setError(QStringLiteral("Save schema is newer than this game.")); return false; }
     if (version < m_schemaVersion && !applyMigrations(backup.payload, version)) return false;
     if (generation != m_generation) return false;
+    // Migration callbacks may have changed the filesystem.
+    if (slotPath(slot) != primary) { setError(QStringLiteral("Invalid save slot.")); return false; }
     // Validate/migrate before committing so a rejected recovery cannot replace
     // a newer primary, and retain the original backup after a successful restore.
     QMutexLocker guard(&saveMutation);
