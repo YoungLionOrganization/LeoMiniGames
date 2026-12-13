@@ -240,6 +240,10 @@ if(NOT ANDROID AND NOT IOS)
     add_subdirectory(${CMAKE_SOURCE_DIR}/native-sdk/ExampleNativeGame ${CMAKE_CURRENT_BINARY_DIR}/native-sdk-example)
 endif()
 
+add_executable(test_settings_schema test_settings_schema.cpp)
+target_link_libraries(test_settings_schema PRIVATE lmg_core)
+add_test(NAME settings_schema COMMAND test_settings_schema)
+
 # Exercise the production shared pressable control with synthetic key events.
 add_executable(test_pressable_keyboard test_pressable_keyboard.cpp)
 target_link_libraries(test_pressable_keyboard PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)

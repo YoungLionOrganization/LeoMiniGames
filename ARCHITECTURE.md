@@ -255,7 +255,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.7 Enforce settings schema at write time
 
-**Contract:** Enforce settings schema at write time. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** GameSettings validates declared version 1 rules and defaults before writing. Schema-free packages retain legacy behavior. See docs/sdk/SETTINGS_API.md.
 
 **Acceptance:** Check declared keys/types/ranges/defaults; reject invalid values without silently coercing or changing previously saved data.
 

@@ -5,6 +5,68 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QJSValue>
+#include <cmath>
+
+namespace {
+bool numeric(const QVariant &value)
+{
+    switch (value.typeId()) {
+    case QMetaType::Int:
+    case QMetaType::UInt:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+    case QMetaType::Double:
+    case QMetaType::Float:
+        return std::isfinite(value.toDouble());
+    default:
+        return false;
+    }
+}
+
+bool matches(const QVariantMap &rule, const QVariant &value)
+{
+    const QString type = rule.value(QStringLiteral("type")).toString();
+    if (type == QStringLiteral("bool") || type == QStringLiteral("boolean"))
+        return value.typeId() == QMetaType::Bool;
+    if (type == QStringLiteral("string")) return value.typeId() == QMetaType::QString;
+    if (type == QStringLiteral("enum")) {
+        const auto choices = rule.value(QStringLiteral("values")).toList();
+        for (const auto &choice : choices) {
+            if (numeric(choice) && numeric(value) && choice == value) return true;
+            if ((choice.typeId() == QMetaType::QString || choice.typeId() == QMetaType::Bool)
+                && choice.metaType() == value.metaType() && choice == value) return true;
+        }
+        return false;
+    }
+    const bool integer = type == QStringLiteral("integer") || type == QStringLiteral("int");
+    if ((!integer && type != QStringLiteral("number")) || !numeric(value)) return false;
+    const double n = value.toDouble();
+    if (integer && std::trunc(n) != n) return false;
+    for (const QString &key : {QStringLiteral("min"), QStringLiteral("minimum"),
+                               QStringLiteral("max"), QStringLiteral("maximum")}) {
+        if (!rule.contains(key)) continue;
+        const QVariant bound = rule.value(key);
+        if (!numeric(bound)) return false;
+        if (key.startsWith(QStringLiteral("min")) ? n < bound.toDouble() : n > bound.toDouble())
+            return false;
+    }
+    return true;
+}
+
+bool accepts(const QVariantMap &schema, const QString &key, const QVariant &value)
+{
+    if (schema.isEmpty()) return true; // Legacy packages without a declaration.
+    const auto metadata = schema.value(QStringLiteral("$schema")).toMap();
+    if (schema.contains(QStringLiteral("$schema"))) {
+        const auto version = metadata.value(QStringLiteral("version"));
+        if (!numeric(version) || version.toDouble() != 1.0) return false;
+    }
+    const auto rule = schema.value(key).toMap();
+    const QString fallback = QStringLiteral("default");
+    return (!rule.contains(fallback) || matches(rule, rule.value(fallback))) && matches(rule, value);
+}
+}
+
 
 namespace {
 constexpr qsizetype kMaxKeyChars = 128;
@@ -122,6 +184,10 @@ void GameSettings::setValue(const QString &key, const QVariant &value)
     if (value.metaType() == QMetaType::fromType<QJSValue>())
         snapshot = value.value<QJSValue>().toVariant();
     if (activeGame != m_gameId) return;
+    if (!accepts(m_schema, key, snapshot)) {
+        emit writeRejected(key, QStringLiteral("Value does not match the settings schema."));
+        return;
+    }
     const qint64 bytes = valueBytes(snapshot);
     if (bytes < 0) {
         emit writeRejected(key, QStringLiteral("Settings value exceeds complexity or size limit."));
