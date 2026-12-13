@@ -64,7 +64,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
     - [ ] 4.1.2 Verify preserve LMGSAVE framing and backup contract against current source — [Architecture L213–L215](ARCHITECTURE.md#L213-L215)
   - [ ] 4.2 Confine portable save slot identity — [#82](https://github.com/YoungLionOrganization/LeoMiniGames/issues/82) — [Architecture L218–L224](ARCHITECTURE.md#L218-L224)
   - [ ] 4.3 Enforce aggregate save quotas — [#78](https://github.com/YoungLionOrganization/LeoMiniGames/issues/78) — [Architecture L226–L232](ARCHITECTURE.md#L226-L232)
-  - [ ] 4.4 Bound in-memory value complexity — [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) — [Architecture L234–L240](ARCHITECTURE.md#L234-L240)
+  - [ ] 4.4 Bound in-memory value complexity — `6a3bb7efefd53cbfa33f614b75418a69f9a8188a` · Debian 13 / Qt 6.8.2 · src/core/GameSave.cpp · direct g++ builds of tests/test_save_safety.cpp and tests/test_builtin_persistence.cpp passed 158 and 77 assertions respectively (offscreen). Remote CI pending. — [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) — [Architecture L234–L240](ARCHITECTURE.md#L234-L240)
   - [ ] 4.5 Deliver user-controlled backup and restore — [#81](https://github.com/YoungLionOrganization/LeoMiniGames/issues/81) — [Architecture L242–L248](ARCHITECTURE.md#L242-L248)
   - [ ] 4.6 Validate migrations before committing — [Architecture L250–L254](ARCHITECTURE.md#L250-L254)
   - [ ] 4.7 Enforce settings schema at write time — [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) — [Architecture L256–L262](ARCHITECTURE.md#L256-L262)
