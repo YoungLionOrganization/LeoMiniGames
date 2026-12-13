@@ -76,6 +76,7 @@ void ExternalGameRuntime::unload()
     m_status = QStringLiteral("null");
     m_error.clear();
     if (oldEngine) {
+        if (m_diagnostics) m_diagnostics->detachEngine(oldEngine);
         if (auto *save = qobject_cast<GameSave *>(m_services.value(QStringLiteral("GameSave")))) save->setEngine(nullptr);
     }
     if (oldItem) { oldItem->setVisible(false); oldItem->setParentItem(nullptr); }

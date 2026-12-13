@@ -804,7 +804,7 @@ Developer authorization is a scoped, expiring server-backed session, not a perma
 
 ### 12.3 Isolate diagnostics by engine generation
 
-**Contract:** Isolate diagnostics by engine generation. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** External engine warnings are bound to the generation that registered them. Detach on unload before deferred destruction and stop the current warning batch on reentrant activation. The host engine remains connected.
 
 **Acceptance:** Attach immutable game/session identity to each engine warning; retired engine must not log under replacement game.
 
