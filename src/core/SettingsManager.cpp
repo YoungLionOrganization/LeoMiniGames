@@ -3,6 +3,7 @@
 
 #include <QtGlobal>
 #include <cmath>
+#include <optional>
 
 SettingsManager::SettingsManager(QObject *parent) : QObject(parent)
 {
@@ -49,7 +50,10 @@ bool SettingsManager::commit(const QString &key, const QVariant *value)
         return false;
     }
     // QSettings retains its first error. A fresh writer lets a retry report its own status.
-    QSettings writer = m_fileName.isEmpty() ? QSettings() : QSettings(m_fileName, QSettings::IniFormat);
+    std::optional<QSettings> storage;
+    QSettings &writer = m_fileName.isEmpty()
+        ? storage.emplace()
+        : storage.emplace(m_fileName, QSettings::IniFormat);
     writer.setFallbacksEnabled(false);
     QVariantMap previous;
     if (writer.contains(key)) previous.insert(key, writer.value(key));

@@ -15,6 +15,16 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     QTemporaryDir dir;
     if (!dir.isValid()) qFatal("temporary directory");
+    app.setOrganizationName("LMGTests");
+    app.setApplicationName("SettingsCommit");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    {
+        SettingsManager defaults;
+        if (!defaults.setValue("fixture/key", 42)) qFatal("default settings write");
+    }
+    if (QSettings().value("fixture/key").toInt() != 42) qFatal("default settings reopen");
+
     const QString folder = dir.filePath("store");
     const QString file = folder + "/settings.ini";
     SettingsManager host(file);
