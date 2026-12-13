@@ -91,6 +91,8 @@ Signals:
 
 - `void gameChanged()`
 - `void valueChanged(const QString &key, const QVariant &value)`
+- `void persistenceFailed()`
+- `void writeRejected(const QString &key, const QString &reason)`
 
 ## `GameAudio`
 
@@ -373,9 +375,11 @@ Methods:
 - `qint64 increment(const QString &name, qint64 amount)`
 - `qint64 gamesPlayed() const`
 - `qint64 totalTimeMs() const`
+- `bool retryPending()`
 
 Signals:
 
+- `void persistenceFailed()`
 - `void changed()`
 
 ## `Achievements`
@@ -392,9 +396,11 @@ Methods:
 - `bool isUnlocked(const QString &id) const`
 - `qreal progress(const QString &id) const`
 - `void setProgress(const QString &id, qreal progress)`
+- `bool retryPending()`
 
 Signals:
 
+- `void persistenceFailed()`
 - `void changed()`
 - `void unlocked(const QString &id)`
 

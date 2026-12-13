@@ -45,6 +45,7 @@ public:
     Q_INVOKABLE void clearMemory();
 
     void activate(const QString &gameId, const QString &gameVersion, int schemaVersion);
+    void setStorageLimits(int maxSlots, qint64 maxBytes);
     void setEngine(QJSEngine *engine);
     Q_INVOKABLE bool hasStoredSlot(const QString &slot) const;
     void protectSlot(const QString &slot, const QString &reason);
@@ -65,6 +66,7 @@ private:
     QString slotPath(const QString &slot) const;
     QString backupPath(const QString &slot) const;
     ReadResult readFile(const QString &path) const;
+    bool withinQuota(const QString &path, qint64 stagedBytes, bool rotateBackup);
     bool writeFile(const QString &path, const QVariantMap &payload, int schema, bool makeBackup);
     bool atomicCopy(const QString &source, const QString &destination) const;
     bool applyMigrations(QVariantMap &payload, int &version);
@@ -79,6 +81,10 @@ private:
     int m_schemaVersion = 1;
     int m_loadedSchemaVersion = 1;
     QVariantMap m_payload;
+    static constexpr int DefaultSlots = 128;
+    static constexpr qint64 DefaultBytes = 256LL * 1024 * 1024;
+    int m_maxSlots = DefaultSlots;
+    qint64 m_maxBytes = DefaultBytes;
     bool m_dirty = false;
     // Scope-bound across reentrant migration callbacks, including session changes.
     int m_pendingMigrations = 0;

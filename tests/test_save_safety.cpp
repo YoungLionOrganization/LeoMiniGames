@@ -7,6 +7,8 @@
 #include <QJSEngine>
 #include <QDebug>
 #include <functional>
+#include <thread>
+#include <atomic>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -43,6 +45,37 @@ int main(int argc, char **argv) {
     check(reopened.load(),"reload autosave");check(reopened.get("quick").toInt()==11,"latest dirty state retained");
     QJSEngine engine;save.setEngine(&engine);save.set("js",QVariant::fromValue(engine.evaluate("({list:[1,2], nested:{value:7}})")));
     check(save.save(),"JS object save");check(reopened.load(),"JS object load");check(reopened.get("js").toMap().value("nested").toMap().value("value").toInt()==7,"JS nested value round trip");
+    GameSave bounded(&paths);
+    bounded.activate("bounded", "1", 1);
+    bounded.set("keep", 42);
+    check(bounded.save(), "valid snapshot before rejection");
+    bounded.set("keep", QVariantList(100001, 1));
+    check(bounded.get("keep") == 42 && !bounded.lastError().isEmpty(), "reject wide list before replacement");
+    bounded.set("keep", QVariantMap{{QString(1025, 'x'), 1}});
+    check(bounded.get("keep") == 42, "reject long nested key");
+    bounded.set(QString(1025, 'x'), true);
+    check(!bounded.contains(QString(1025, 'x')), "reject long root key");
+    bounded.set("keep", QString(9 * 1024 * 1024, 'x'));
+    check(bounded.get("keep") == 42, "reject oversized string");
+    bounded.set("keep", QVariant::fromValue(&app));
+    check(bounded.get("keep") == 42, "reject object pointers");
+    bounded.set("keep", QVariant::fromValue(engine.evaluate("new Array(100000000)")));
+    check(bounded.get("keep") == 42, "reject sparse JS arrays before expansion");
+    bounded.set("keep", QVariant::fromValue(engine.evaluate("(function(){let a=new Object();a.loop=a;return a})()")));
+    check(bounded.get("keep") == 42, "reject cyclic JS objects");
+    bounded.set("large", QVariantList(60000, 1));
+    bounded.set("extra", QVariantList(50000, 2));
+    check(bounded.contains("large") && !bounded.contains("extra"), "bound aggregate nodes across keys");
+    bounded.set("large", QVariantList(60000, 3));
+    check(bounded.get("large").toList().first() == 3, "replacement releases old budget");
+    const QByteArray block(8 * 1024 * 1024, 'a');
+    bounded.set("keep", QVariantList{block, block, block, block});
+    check(bounded.get("keep") == 42, "include CBOR overhead in aggregate byte limit");
+    check(bounded.save(), "save after rejected replacement");
+    GameSave intact(&paths);
+    intact.activate("bounded", "1", 1);
+    check(intact.load() && intact.get("keep").toInt() == 42 && !intact.contains("extra"),
+          "rejected values never reach disk");
     GameSave future(&paths); future.activate("future_game", "2.0.0", 2);
     future.set("coins", 99); check(future.save(), "future schema fixture");
     const QString futurePath = paths.saves()+"/future_game/autosave.lmgsave";
@@ -181,6 +214,66 @@ int main(int argc, char **argv) {
     GameSave backupOnlyRecovery(&paths); backupOnlyRecovery.activate("backup_only_game", "2.0.0", 2);
     check(backupOnlyRecovery.load() && backupOnlyRecovery.get("coins").toInt()==30, "backup-only data loads at compatible schema");
     check(backupOnlyRecovery.forceSave() && bytes(backupOnlyPath+".bak")==onlyBackup, "loaded backup-only data repairs primary safely");
+    GameSave portable(&paths);
+    portable.activate("portable", "1", 1);
+    portable.set("score", 7);
+    check(portable.save("RoundOne"), "mixed case legacy slot");
+    check(portable.listSlots() == QStringList{"RoundOne"}, "list preserves spelling");
+    check(!portable.createSlot("roundone") && !portable.save("ROUNDONE")
+          && !portable.deleteSlot("roundone"), "case aliases rejected before mutation");
+    check(portable.load("RoundOne") && portable.get("score") == 7, "exact legacy name still usable");
+    for (const QString &bad : QStringList{"NUL", "con.old", "CoM1", "lpt9", "name.", "a\\b"})
+        check(!portable.createSlot(bad), "reject nonportable slot");
+    const QString base = paths.saves() + "/portable/";
+    if (QFile::copy(base + "RoundOne.lmgsave", base + "roundone.lmgsave")) {
+        check(!portable.load("RoundOne") && !portable.save("roundone")
+              && portable.listSlots().isEmpty(), "ambiguous legacy names quarantined");
+        check(QFile::remove(base + "roundone.lmgsave"), "clear collision fixture");
+    }
+    portable.activate("PORTABLE", "1", 1);
+    check(!portable.createSlot("different"), "reject game directory aliases");
+#ifdef Q_OS_WIN
+    const QString targetDir = QDir::toNativeSeparators(dir.filePath("outside"));
+    check(QDir().mkdir(targetDir), "outside directory");
+    const QString linkDir = QDir::toNativeSeparators(paths.saves() + "/linked");
+    DWORD flags = SYMBOLIC_LINK_FLAG_DIRECTORY;
+#ifdef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+    flags |= SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+#endif
+    if (CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(linkDir.utf16()),
+                            reinterpret_cast<LPCWSTR>(targetDir.utf16()), flags)) {
+        portable.activate("linked", "1", 1);
+        check(!portable.createSlot("new") && !QFile::exists(QDir(targetDir).filePath("new.lmgsave")),
+              "Windows directory link rejected");
+    } else {
+        qWarning() << "Directory link fixture unavailable:" << GetLastError();
+    }
+#else
+    const QString outside = dir.filePath("unrelated");
+    check(QDir().mkdir(outside), "outside directory");
+    const QString target = outside + "/outside.lmgsave";
+    check(QFile::copy(base + "RoundOne.lmgsave", target), "unrelated legacy bytes");
+    const auto originalOutside = bytes(target);
+    portable.activate("portable", "1", 1);
+    check(QFile::link(target, base + "link.lmgsave"), "primary link");
+    check(!portable.load("link") && !portable.save("link") && !portable.deleteSlot("link"),
+          "reject linked primary");
+    check(QFile::link(target, base + "RoundOne.lmgsave.bak"), "backup link");
+    portable.set("score", 8);
+    check(!portable.restoreBackup("RoundOne") && !portable.save("RoundOne"), "reject linked backup");
+    check(portable.listSlots().isEmpty(), "linked backup suppresses unsafe listing");
+    check(QFile::link(outside, paths.saves() + "/linked"), "game directory link");
+    portable.activate("linked", "1", 1);
+    check(!portable.createSlot("new") && !portable.deleteSlot("outside")
+          && !QFile::exists(outside + "/new.lmgsave") && bytes(target) == originalOutside,
+          "linked directory cannot redirect writes or deletes");
+    AppPaths isolated(dir.filePath("isolated"), dir.filePath("isolated_cache"));
+    const QString rootPath = isolated.saves();
+    check(QDir().rmdir(rootPath) && QFile::link(outside, rootPath), "save root link");
+    GameSave linkedRoot(&isolated);
+    linkedRoot.activate("foreign", "1", 1);
+    check(!linkedRoot.save() && !QFile::exists(outside + "/foreign"), "reject linked save root");
+#endif
     GameSave deleted(&paths); deleted.activate("delete_game", "1.0.0", 1);
     deleted.set("score", 3); check(deleted.save(), "delete fixture seeded");
     const QString deletePath=paths.saves()+"/delete_game/autosave.lmgsave";
@@ -246,6 +339,41 @@ int main(int argc, char **argv) {
     check(errorReopened.load()&&errorReopened.get("marker")=="keep","replacement state persists after reentrant error notification");
     reopened.activate("..","1.0.0",1);check(!reopened.save(),"game id traversal rejected");
     reopened.activate("test_game","1.0.0",1);check(!reopened.save(".."),"dot-dot slot rejected");
+    GameSave limited(&paths);
+    limited.activate("quota", "1", 1);
+    for (int i = 0; i < 128; ++i)
+        check(limited.createSlot(QString::number(i)), "create within slot budget");
+    check(!limited.createSlot("overflow") && limited.lastError().contains("quota"), "reject excess slot");
+    check(limited.load("0") && limited.listSlots().size() == 128, "quota preserves existing slots");
+    limited.activate("other_game", "1", 1);
+    check(limited.createSlot("overflow"), "slot budget is per game");
+    const QString primary = paths.saves() + "/other_game/overflow.lmgsave";
+    limited.set("coins", 1);
+    check(limited.save("overflow"), "create quota fixture backup");
+    const QByteArray before = bytes(primary), oldBackup = bytes(primary + ".bak");
+    limited.setStorageLimits(1, before.size() + oldBackup.size() + 1);
+    limited.set("coins", 2);
+    check(!limited.save("overflow") && limited.lastError().contains("quota"), "budget includes staged backup");
+    check(!limited.restoreBackup("overflow"), "budget includes staged restore");
+    check(bytes(primary) == before && bytes(primary + ".bak") == oldBackup, "quota preserves both files");
+    check(limited.get("coins") == 2, "quota preserves memory");
+    check(QFile::remove(primary), "leave orphan backup");
+    limited.setStorageLimits(1, 4096);
+    check(!limited.createSlot("another"), "orphan backup occupies a slot");
+    check(limited.restoreBackup("overflow"), "restore fits same slot after increasing budget");
+    std::atomic<int> created{0};
+    auto create = [&](const QString &slot) {
+        AppPaths local(dir.path()+"/data", dir.path()+"/cache");
+        GameSave writer(&local);
+        writer.activate("parallel", "1", 1);
+        writer.setStorageLimits(1, 4096);
+        if (writer.createSlot(slot)) ++created;
+    };
+    std::thread first(create, QStringLiteral("one")), second(create, QStringLiteral("two"));
+    first.join();
+    second.join();
+    limited.activate("parallel", "1", 1);
+    check(created == 1 && limited.listSlots().size() == 1, "concurrent writers share quota");
     qInfo()<<"PASS:"<<count<<"save assertions";
 }
 #include "test_save_safety.moc"

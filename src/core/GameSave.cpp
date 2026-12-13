@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameSave.h"
 #include "AppPaths.h"
+#include "PackagePaths.h"
 
 #include <QCborMap>
 #include <QCborValue>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QMutex>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -14,9 +17,12 @@
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QJSEngine>
+#include <QJSValueIterator>
 #include <limits>
 
 namespace {
+// StorageLock excludes other host processes. Serialize local writers through commit.
+QRecursiveMutex saveMutation;
 const QByteArray kMagic("LMGSAVE\0", 8);
 constexpr quint32 kFormatVersion = 1;
 constexpr qint64 kMaxSaveBytes = 32LL * 1024LL * 1024LL;
@@ -48,49 +54,194 @@ QString GameSave::lastError() const { return m_lastError; }
 
 bool GameSave::safeToken(const QString &value)
 {
-    static const QRegularExpression rx(QStringLiteral("^[A-Za-z0-9_.-]{1,64}$"));
-    return value != QStringLiteral(".") && value != QStringLiteral("..") && !value.contains(QLatin1Char('\n')) && rx.match(value).hasMatch();
+    static const QRegularExpression rx(QStringLiteral("^[A-Za-z0-9_.-]{1,64}\\z"));
+    static const QRegularExpression device(
+        QStringLiteral("^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\\.|$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return rx.match(value).hasMatch() && !value.endsWith(QLatin1Char('.'))
+        && !device.match(value).hasMatch();
+}
+
+namespace {
+bool portableChild(const QDir &dir, const QString &name, bool directory)
+{
+    // Preserve legacy spelling. Even on case-sensitive volumes, refuse aliases
+    // that would identify the same file after moving the data to another OS.
+    if (!dir.isReadable()) return false;
+    const auto entries = dir.entryList({name}, QDir::AllEntries | QDir::Hidden | QDir::System
+                                      | QDir::NoDotAndDotDot, QDir::Unsorted);
+    const QFileInfo child(dir, name);
+    if (child.isSymLink() || child.isJunction()) return false;
+    if (entries.isEmpty()) return !child.exists();
+    return entries.size() == 1 && entries.first() == name
+        && (directory ? child.isDir() : child.isFile())
+        && PackagePaths::inside(dir.absolutePath(), child.absoluteFilePath());
+}
 }
 
 QString GameSave::gameDir() const
 {
     if (!m_paths || !safeToken(m_gameId)) return QString{};
-    const QString path = m_paths->saves() + QLatin1Char('/') + m_gameId;
-    QDir().mkpath(path);
+    const QDir root(m_paths->saves());
+    const QFileInfo info(root.absolutePath());
+    if (info.isSymLink() || info.isJunction() || !portableChild(root, m_gameId, true))
+        return QString{};
+    const QString path = root.filePath(m_gameId);
+    if (!QDir().mkpath(path) || !PackagePaths::inside(root.absolutePath(), path)) return QString{};
     return path;
 }
-QString GameSave::slotPath(const QString &slot) const { if(!safeToken(slot))return QString{};const QString dir=gameDir();return dir.isEmpty()?QString{}:dir+QLatin1Char('/')+slot+QStringLiteral(".lmgsave"); }
+
+QString GameSave::slotPath(const QString &slot) const
+{
+    if (!safeToken(slot)) return QString{};
+    const QString base = gameDir();
+    if (base.isEmpty()) return QString{};
+    const QDir dir(base);
+    const QString name = slot + QStringLiteral(".lmgsave");
+    if (!portableChild(dir, name, false) || !portableChild(dir, name + QStringLiteral(".bak"), false))
+        return QString{};
+    return dir.filePath(name);
+}
 QString GameSave::backupPath(const QString &slot) const { const QString p = slotPath(slot); return p.isEmpty() ? QString{} : p + QStringLiteral(".bak"); }
 
 QVariant GameSave::get(const QString &key) const { return get(key, QVariant{}); }
 QVariant GameSave::get(const QString &key, const QVariant &fallback) const { return m_payload.value(key, fallback); }
 namespace {
-QVariant saveSnapshot(const QVariant &value, int depth, bool &ok)
-{
-    if (depth > 64) { ok = false; return QVariant{}; }
-    if (value.metaType() == QMetaType::fromType<QJSValue>())
-        return saveSnapshot(value.value<QJSValue>().toVariant(), depth + 1, ok);
-    if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
-        QVariantMap result = value.toMap();
-        for (auto it = result.begin(); it != result.end(); ++it) it.value() = saveSnapshot(it.value(), depth + 1, ok);
-        return result;
+struct SnapshotBudget {
+    int nodes = 100000;
+    qint64 bytes = kMaxSaveBytes;
+
+    bool key(const QString &name)
+    {
+        bytes -= 9;
+        return name.size() <= 1024 && text(name);
     }
-    if (value.metaType() == QMetaType::fromType<QVariantList>()) {
-        QVariantList result = value.toList();
-        for (QVariant &item : result) item = saveSnapshot(item, depth + 1, ok);
-        return result;
+
+    bool text(const QString &s)
+    {
+        if (s.size() > 8 * 1024 * 1024 || s.size() > bytes) return false;
+        // Count UTF-8 without allocating an encoded copy.
+        for (QChar c : s) {
+            bytes -= c.unicode() < 128 ? 1 : c.unicode() < 2048 ? 2 : 3;
+            if (bytes < 0) return false;
+        }
+        return true;
     }
-    return value;
-}
+
+    bool snapshot(const QVariant &input, int depth, QVariant *out)
+    {
+        if (depth > 64 || nodes <= 0 || bytes < 9) return false;
+        QVariant value = input;
+        if (value.metaType() == QMetaType::fromType<QJSValue>()) {
+            const auto js = value.value<QJSValue>();
+            if (js.isQObject() || js.isCallable() || js.isError() || js.isRegExp()
+                || js.isDate() || js.isQMetaObject() || js.isUrl()) return false;
+            if (js.isObject()) {
+                --nodes;
+                bytes -= 9;
+                if (!out) return false;
+                if (js.isArray()) {
+                    const quint32 length = js.property(QStringLiteral("length")).toUInt();
+                    if (length > quint32(nodes)) return false;
+                    QVariantList list;
+                    for (quint32 i = 0; i < length; ++i) {
+                        QVariant item;
+                        if (!snapshot(QVariant::fromValue(js.property(i)), depth + 1, &item)) return false;
+                        list.append(item);
+                    }
+                    *out = list;
+                } else {
+                    QVariantMap map;
+                    QJSValueIterator it(js);
+                    while (it.hasNext()) {
+                        it.next();
+                        const QString key = it.name();
+                        if (!this->key(key) || nodes <= 0) return false;
+                        QVariant item;
+                        if (!snapshot(QVariant::fromValue(it.value()), depth + 1, &item)) return false;
+                        map.insert(key, item);
+                    }
+                    *out = map;
+                }
+                return true;
+            }
+            value = js.toVariant();
+        }
+        --nodes;
+        bytes -= 9; // Maximum CBOR scalar or container header.
+        switch (value.typeId()) {
+        case QMetaType::QVariantMap: {
+            const auto map = value.toMap();
+            if (map.size() > nodes) return false;
+            QVariantMap result;
+            for (auto it = map.cbegin(); it != map.cend(); ++it) {
+                QVariant item;
+                if (!key(it.key())
+                    || !snapshot(it.value(), depth + 1, out ? &item : nullptr)) return false;
+                if (out) result.insert(it.key(), item);
+            }
+            if (out) *out = result;
+            return true;
+        }
+        case QMetaType::QVariantList: {
+            const auto list = value.toList();
+            if (list.size() > nodes) return false;
+            QVariantList result;
+            for (const QVariant &entry : list) {
+                QVariant item;
+                if (!snapshot(entry, depth + 1, out ? &item : nullptr)) return false;
+                if (out) result.append(item);
+            }
+            if (out) *out = result;
+            return true;
+        }
+        case QMetaType::QStringList: {
+            const auto strings = value.toStringList();
+            if (strings.size() > nodes) return false;
+            for (const auto &s : strings)
+                if (!snapshot(s, depth + 1, nullptr)) return false;
+            break;
+        }
+        case QMetaType::QString:
+            if (!text(value.toString())) return false;
+            break;
+        case QMetaType::QByteArray:
+            if ((bytes -= value.toByteArray().size()) < 0) return false;
+            break;
+        case QMetaType::UnknownType:
+        case QMetaType::Nullptr:
+        case QMetaType::Bool:
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Float:
+        case QMetaType::Double:
+            break;
+        default:
+            return false;
+        }
+        if (out) *out = value;
+        return true;
+    }
+};
 }
 void GameSave::set(const QString &key, const QVariant &value)
 {
     if (key.isEmpty()) return;
     const quint64 generation = m_generation;
-    bool ok = true;
-    const QVariant snapshot = saveSnapshot(value, 0, ok);
+    SnapshotBudget budget;
+    budget.bytes -= 9; // Root map header.
+    QVariant snapshot;
+    bool ok = budget.key(key) && budget.snapshot(value, 0, &snapshot);
     if (generation != m_generation) return;
-    if (!ok) { setError(QStringLiteral("Save value exceeds the nesting limit.")); return; }
+    // Getters may have changed other keys. Charge the live state after conversion.
+    for (auto it = m_payload.cbegin(); ok && it != m_payload.cend(); ++it) {
+        if (it.key() == key) continue;
+        ok = budget.key(it.key())
+            && budget.snapshot(it.value(), 0, nullptr);
+    }
+    if (!ok) { setError(QStringLiteral("Unsupported save value or snapshot limit exceeded.")); return; }
     if (!m_payload.contains(key) || m_payload.value(key) != snapshot) {
         m_payload.insert(key, snapshot); m_dirty = true;
     }
@@ -153,16 +304,39 @@ GameSave::ReadResult GameSave::readFile(const QString &path) const
     return result;
 }
 
+void GameSave::setStorageLimits(int maxSlots, qint64 maxBytes)
+{
+    m_maxSlots = qMax(0, maxSlots);
+    m_maxBytes = qMax<qint64>(0, maxBytes);
+}
+
+bool GameSave::withinQuota(const QString &path, qint64 stagedBytes, bool rotateBackup)
+{
+    const QFileInfo target(path);
+    QSet<QString> primaries{target.fileName()};
+    qint64 freeBytes = m_maxBytes;
+    QDirIterator files(target.absolutePath(), {QStringLiteral("*.lmgsave"), QStringLiteral("*.lmgsave.bak")},
+                       QDir::Files | QDir::Hidden | QDir::System);
+    while (files.hasNext()) {
+        const QFileInfo info = files.nextFileInfo();
+        QString name = info.fileName();
+        if (name.endsWith(QStringLiteral(".bak"), Qt::CaseInsensitive)) name.chop(4);
+        primaries.insert(name);
+        if (primaries.size() > m_maxSlots || info.size() > freeBytes) return false;
+        freeBytes -= info.size();
+    }
+    // Backup commits first, releasing its old bytes before staging the primary.
+    if (rotateBackup) {
+        if (target.size() > freeBytes) return false;
+        freeBytes -= target.size();
+        freeBytes += QFileInfo(path + QStringLiteral(".bak")).size();
+    }
+    return primaries.size() <= m_maxSlots && stagedBytes <= freeBytes;
+}
+
 bool GameSave::writeFile(const QString &path, const QVariantMap &payload, int schema, bool makeBackup)
 {
     if (path.isEmpty()) return false;
-    if (makeBackup && QFile::exists(path)) {
-        const ReadResult existing = readFile(path);
-        if (existing.ok && !atomicCopy(path, path + QStringLiteral(".bak"))) {
-            setError(QStringLiteral("Could not create save backup."));
-            return false;
-        }
-    }
     const QByteArray payloadBytes = QCborValue::fromVariant(payload).toCbor();
     if (payloadBytes.size() > kMaxSaveBytes) { setError(QStringLiteral("Save payload is too large.")); return false; }
     QCborMap header;
@@ -174,6 +348,15 @@ bool GameSave::writeFile(const QString &path, const QVariantMap &payload, int sc
     header.insert(QStringLiteral("checksum"), QCryptographicHash::hash(payloadBytes, QCryptographicHash::Sha256));
     const QByteArray headerBytes = QCborValue(header).toCbor();
 
+    const bool rotate = makeBackup && QFile::exists(path) && readFile(path).ok;
+    if (!withinQuota(path, 12 + headerBytes.size() + payloadBytes.size(), rotate)) {
+        setError(QStringLiteral("Save slot or storage quota exceeded."));
+        return false;
+    }
+    if (rotate && !atomicCopy(path, path + QStringLiteral(".bak"))) {
+        setError(QStringLiteral("Could not create save backup."));
+        return false;
+    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) { setError(QStringLiteral("Could not open save file.")); return false; }
     if (file.write(kMagic) != kMagic.size() || file.write(u32be(static_cast<quint32>(headerBytes.size()))) != 4 ||
@@ -189,6 +372,7 @@ bool GameSave::save() { return save(QStringLiteral("autosave")); }
 
 bool GameSave::save(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
@@ -235,8 +419,8 @@ bool GameSave::applyMigrations(QVariantMap &payload, int &version)
         const QJSValue output = migration.callback.call(args);
         if (generation != m_generation) return false;
         if (output.isError() || !output.isObject()) { setError(QStringLiteral("Save migration failed at schema %1.").arg(version)); return false; }
-        bool snapshotOk = true;
-        const QVariant snapshot = saveSnapshot(QVariant::fromValue(output), 0, snapshotOk);
+        QVariant snapshot;
+        const bool snapshotOk = SnapshotBudget{}.snapshot(QVariant::fromValue(output), 0, &snapshot);
         if (generation != m_generation) return false;
         if (!snapshotOk || snapshot.metaType() != QMetaType::fromType<QVariantMap>() || QCborValue::fromVariant(snapshot).toCbor().size() > kMaxSaveBytes) {
             setError(tr("Save migration produced invalid or oversized data.")); return false;
@@ -288,6 +472,7 @@ bool GameSave::load(const QString &slot)
 
 bool GameSave::createSlot(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString path = slotPath(slot);
@@ -303,6 +488,7 @@ bool GameSave::createSlot(const QString &slot)
 
 bool GameSave::deleteSlot(const QString &slot)
 {
+    QMutexLocker guard(&saveMutation);
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString primary = slotPath(slot);
@@ -337,7 +523,33 @@ bool GameSave::deleteSlot(const QString &slot)
     setError(QString{});
     return generation == m_generation;
 }
-QStringList GameSave::listSlots() const { QStringList out; const QString dirPath=gameDir(); if(dirPath.isEmpty())return out; QDir dir(dirPath); const auto files = dir.entryList({QStringLiteral("*.lmgsave")}, QDir::Files, QDir::Name); for (const QString &f : files) out << f.left(f.size() - 8); return out; }
+QStringList GameSave::listSlots() const
+{
+    const QString base = gameDir();
+    if (base.isEmpty()) return QStringList{};
+    const auto files = QDir(base).entryInfoList(
+        {QStringLiteral("*.lmgsave"), QStringLiteral("*.lmgsave.bak")},
+        QDir::AllEntries | QDir::Hidden | QDir::System, QDir::Name);
+    QHash<QString, QString> spelling;
+    QSet<QString> blocked;
+    QStringList result;
+    for (const auto &info : files) {
+        const QString file = info.fileName();
+        const bool backup = file.endsWith(QStringLiteral(".bak"), Qt::CaseInsensitive);
+        const QString slot = file.chopped(backup ? 12 : 8);
+        const QString identity = slot.toLower();
+        if (!safeToken(slot) || !info.isFile() || info.isSymLink() || info.isJunction()
+            || file != slot + (backup ? QStringLiteral(".lmgsave.bak") : QStringLiteral(".lmgsave"))
+            || spelling.value(identity, slot) != slot) {
+            blocked.insert(identity);
+            continue;
+        }
+        spelling.insert(identity, slot);
+        if (!backup) result.append(slot);
+    }
+    result.removeIf([&blocked](const QString &slot) { return blocked.contains(slot.toLower()); });
+    return result;
+}
 bool GameSave::autosave() { if (m_gameId.isEmpty() || !m_dirty) return true; return forceSave(); }
 bool GameSave::forceSave() { return forceSave(QStringLiteral("autosave")); }
 bool GameSave::forceSave(const QString &slot)
@@ -367,16 +579,24 @@ bool GameSave::restoreBackup(const QString &slot)
     if (m_pendingMigrations > 0) return false;
     const quint64 generation = m_generation;
     const QString bak = backupPath(slot); const QString primary = slotPath(slot);
+    if (bak.isEmpty() || primary.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
     ReadResult backup = readFile(bak);
-    if (bak.isEmpty() || !backup.ok) { setError(QStringLiteral("No valid backup exists.")); return false; }
+    if (!backup.ok) { setError(QStringLiteral("No valid backup exists.")); return false; }
     m_blockedSlots.insert(slot);
     int version = backup.schema;
     const int sourceSchema = version;
     if (version > m_schemaVersion) { setError(QStringLiteral("Save schema is newer than this game.")); return false; }
     if (version < m_schemaVersion && !applyMigrations(backup.payload, version)) return false;
     if (generation != m_generation) return false;
+    // Migration callbacks may have changed the filesystem.
+    if (slotPath(slot) != primary) { setError(QStringLiteral("Invalid save slot.")); return false; }
     // Validate/migrate before committing so a rejected recovery cannot replace
     // a newer primary, and retain the original backup after a successful restore.
+    QMutexLocker guard(&saveMutation);
+    if (!withinQuota(primary, QFileInfo(bak).size(), false)) {
+        setError(QStringLiteral("Save slot or storage quota exceeded."));
+        return false;
+    }
     if (!atomicCopy(bak, primary)) { setError(QStringLiteral("Backup restore failed.")); return false; }
     m_payload = backup.payload;
     m_currentSlot = slot;
@@ -403,6 +623,7 @@ void GameSave::activate(const QString &gameId, const QString &gameVersion, int s
 {
     if (m_gameId == gameId && m_gameVersion == gameVersion && m_schemaVersion == schemaVersion) return;
     const quint64 generation = ++m_generation;
+    if (m_gameId != gameId) setStorageLimits(DefaultSlots, DefaultBytes);
     m_gameId = gameId; m_gameVersion = gameVersion; m_schemaVersion = qMax(1, schemaVersion);
     m_loadedSchemaVersion = m_schemaVersion; m_currentSlot.clear(); m_payload.clear(); m_dirty = false; m_migrations.clear(); m_blockedSlots.clear(); m_recoveredSlots.clear(); setError(QString{});
     if (generation != m_generation) return;

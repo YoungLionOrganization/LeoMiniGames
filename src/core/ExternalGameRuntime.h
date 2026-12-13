@@ -24,5 +24,5 @@ public:
     Q_INVOKABLE void unload();
 signals: void changed(); void loaded(QObject *item); void failed(const QString &message);
 private:
-    struct Impl; std::unique_ptr<Impl> m_impl; PluginDiagnostics *m_diagnostics=nullptr; QHash<QString,QObject*> m_services; QPointer<QQuickItem> m_item; QString m_status=QStringLiteral("null"),m_error;
+    struct Impl; std::unique_ptr<Impl> m_impl; QPointer<PluginDiagnostics> m_diagnostics; QHash<QString,QObject*> m_services; QPointer<QQuickItem> m_item; QString m_status=QStringLiteral("null"),m_error;
 };

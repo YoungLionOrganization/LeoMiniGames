@@ -16,6 +16,10 @@
 #include <QCborValue>
 #include <limits>
 #include <cmath>
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 int main(int argc, char **argv) {
     qputenv("QT_FORCE_STDERR_LOGGING", "1");
@@ -154,6 +158,60 @@ int main(int argc, char **argv) {
     full.startSession();full.endSession();
     GameStats fullReopened(&paths);fullReopened.activate("full_stats");
     check(fullReopened.counter("metric0")==1&&fullReopened.counter("metric4095")==4095,"session accounting cannot invalidate a full stats store");
+    const QString blockedPath = paths.saves() + "/blocked";
+    QFile obstacle(blockedPath);
+    check(obstacle.open(QIODevice::WriteOnly), "block both store directories");
+    obstacle.close();
+    GameStats scores(&paths);
+    Achievements badges(&paths);
+    scores.activate("blocked");
+    badges.activate("blocked");
+    int scoreEvents = 0, badgeEvents = 0, unlocks = 0;
+    QObject::connect(&scores, &GameStats::changed, [&]{ ++scoreEvents; });
+    QObject::connect(&badges, &Achievements::changed, [&]{ ++badgeEvents; });
+    QObject::connect(&badges, &Achievements::unlocked, [&]{ ++unlocks; });
+    check(!scores.submitHighScore(12) && scores.highScore() == 0, "failed score remains uncommitted");
+    check(!badges.unlock("win") && !badges.isUnlocked("win"), "failed unlock remains uncommitted");
+    check(scores.increment("wins") == 0, "failed increment returns durable count");
+    badges.setProgress("next", 0.5);
+    check(!scoreEvents && !badgeEvents && !unlocks, "open failures suppress success events");
+    check(obstacle.remove(), "unblock storage");
+    check(scores.submitHighScore(12) && badges.unlock("win"), "same input retries failed writes");
+    check(scores.counter("wins") == 1 && badges.progress("next") == 0.5, "retry retains pending changes");
+    check(!scores.submitHighScore(12) && !badges.unlock("win"), "durable retry is idempotent");
+    check(scoreEvents == 1 && badgeEvents == 1 && unlocks == 1, "one event per commit");
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Small buffered writes reach the file size limit when QSaveFile flushes at commit.
+    struct rlimit original{};
+    check(getrlimit(RLIMIT_FSIZE, &original) == 0, "read file limit");
+    const struct rlimit blocked{0, original.rlim_max};
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    int errors = 0;
+    QObject::connect(&scores, &GameStats::persistenceFailed, [&]{ ++errors; });
+    QObject::connect(&badges, &Achievements::persistenceFailed, [&]{ ++errors; });
+    check(setrlimit(RLIMIT_FSIZE, &blocked) == 0, "inject commit failure");
+    const bool scored = scores.submitHighScore(25);
+    const bool unlocked = badges.unlock("again");
+    check(setrlimit(RLIMIT_FSIZE, &original) == 0, "restore file limit");
+    std::signal(SIGXFSZ, handler);
+    check(!scored && !unlocked && errors == 2, "both stores report flush failure");
+    check(scoreEvents == 1 && badgeEvents == 1 && unlocks == 1, "failed commit has no success events");
+    GameStats previousScores(&paths);
+    Achievements previousBadges(&paths);
+    previousScores.activate("blocked");
+    previousBadges.activate("blocked");
+    check(previousScores.highScore() == 12 && previousBadges.isUnlocked("win")
+          && !previousBadges.isUnlocked("again"), "failed commit preserves durable files");
+    check(scores.retryPending() && badges.retryPending() && scores.retryPending() && badges.retryPending(),
+          "explicit retry is idempotent");
+    check(scoreEvents == 2 && badgeEvents == 2 && unlocks == 2, "only one success after retries");
+    GameStats reopenedScores(&paths);
+    Achievements reopenedBadges(&paths);
+    reopenedScores.activate("blocked");
+    reopenedBadges.activate("blocked");
+    check(reopenedScores.highScore() == 25 && reopenedBadges.isUnlocked("again"),
+          "successful retry survives reopening");
+#endif
     qInfo()<<checks<<"game service assertions,"<<failures<<"failures";
     return failures?1:0;
 }

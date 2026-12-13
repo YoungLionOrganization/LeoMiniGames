@@ -30,7 +30,7 @@ Fields such as `official`, `verified`, `reviewed`, `native`, or `plugin_level` i
 | api_version, min_api_version, required_capabilities | Requested/minimum host API and true hard feature requirements. |
 | icon_path, license, license_file, source_url, source_available | Resource/publishing metadata; include referenced files in RCC. |
 | save_version | Positive integer snapshot schema, default 1; register migrations before load. |
-| settings_schema | Object metadata; not automatic preference validation/defaults or an implemented shared editor. |
+| settings_schema | Version 1 preference rules. See [settings](SETTINGS_API.md) for write validation and the schema-free compatibility mode. |
 | locales, default_locale | Flat i18n JSON files and fallback locale; package every declared locale. |
 | orientation, theme_support, theme_surfaces, tags | Presentation/discovery declarations, not game rules or trust. |
 | plugin_level | Requested content level; does not grant native/verified permissions. |
