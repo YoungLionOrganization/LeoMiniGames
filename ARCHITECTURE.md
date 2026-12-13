@@ -271,7 +271,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.9 Report durable settings commit failures
 
-**Contract:** Report durable settings commit failures. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** SettingsManager checks sync status and restores cached preferences on failure. GameSettings signals failed writes and the host preferences screen displays a localized storage error. See docs/SETTINGS_SYSTEM.md.
 
 **Acceptance:** Propagate sync/status failures through API/UI; test read-only storage, quota failure and retry.
 

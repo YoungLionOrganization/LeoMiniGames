@@ -91,6 +91,7 @@ Signals:
 
 - `void gameChanged()`
 - `void valueChanged(const QString &key, const QVariant &value)`
+- `void persistenceFailed()`
 
 ## `GameAudio`
 

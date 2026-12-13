@@ -30,6 +30,10 @@ target_link_libraries(test_game_services PRIVATE lmg_core)
 add_test(NAME game_services_regressions COMMAND test_game_services)
 set_tests_properties(game_services_regressions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_settings_commit test_settings_commit.cpp)
+target_link_libraries(test_settings_commit PRIVATE lmg_core)
+add_test(NAME settings_commit COMMAND test_settings_commit)
+
 add_executable(test_storage_lock test_storage_lock.cpp)
 target_link_libraries(test_storage_lock PRIVATE lmg_core)
 add_test(NAME exclusive_storage COMMAND test_storage_lock)

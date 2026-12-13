@@ -47,6 +47,16 @@ Item {
                 }
             }
 
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - Constants.u32
+                visible: Settings.commitFailed
+                text: qsTr("Could not save settings. Check storage and try again.")
+                wrapMode: Text.WordWrap
+                color: Constants.danger
+                Accessible.role: Accessible.AlertMessage
+            }
+
             SectionCard {
                 width: parent.width - Constants.u32
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -90,7 +100,8 @@ Item {
                         checked: Settings.soundEnabled
                         onToggled: {
                             Settings.soundEnabled = checked
-                            if (checked) Audio.play("success")
+                            if (Settings.commitFailed) checked = Qt.binding(function() { return Settings.soundEnabled })
+                            else if (checked) Audio.play("success")
                         }
                     }
 
@@ -123,7 +134,12 @@ Item {
                         to: Constants.u1
                         value: Settings.soundVolume
                         enabled: Settings.soundEnabled && Audio.available
-                        onMoved: Settings.soundVolume = value
+                        function commitVolume() {
+                            Settings.soundVolume = value
+                            if (Settings.commitFailed) value = Qt.binding(function() { return Settings.soundVolume })
+                        }
+                        onMoved: if (!pressed) commitVolume()
+                        onPressedChanged: if (!pressed) commitVolume()
                     }
                 }
             }
@@ -158,7 +174,10 @@ Item {
 
                     BronzeSwitch {
                         checked: Settings.animationsEnabled
-                        onToggled: Settings.animationsEnabled = checked
+                        onToggled: {
+                            Settings.animationsEnabled = checked
+                            if (Settings.commitFailed) checked = Qt.binding(function() { return Settings.animationsEnabled })
+                        }
                     }
 
                     Column {

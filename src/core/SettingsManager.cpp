@@ -9,7 +9,7 @@ SettingsManager::SettingsManager(QObject *parent) : QObject(parent)
 }
 
 SettingsManager::SettingsManager(const QString &fileName, QObject *parent)
-    : QObject(parent), m_settings(fileName, QSettings::IniFormat)
+    : QObject(parent), m_fileName(fileName), m_settings(fileName, QSettings::IniFormat)
 {
 }
 
@@ -39,9 +39,50 @@ QVariant SettingsManager::value(const QString &key, const QVariant &fallback) co
     return m_settings.value(key, fallback);
 }
 
-void SettingsManager::setValue(const QString &key, const QVariant &value)
+bool SettingsManager::commit(const QString &key, const QVariant *value)
 {
-    m_settings.setValue(key, value);
+    if (!m_settings.isWritable()) {
+        if (!m_commitFailed) {
+            m_commitFailed = true;
+            emit commitStatusChanged();
+        }
+        return false;
+    }
+    // QSettings retains its first error. A fresh writer lets a retry report its own status.
+    QSettings writer = m_fileName.isEmpty() ? QSettings() : QSettings(m_fileName, QSettings::IniFormat);
+    writer.setFallbacksEnabled(false);
+    QVariantMap previous;
+    if (writer.contains(key)) previous.insert(key, writer.value(key));
+    if (!value || previous.isEmpty()) {
+        writer.beginGroup(key);
+        const auto children = writer.allKeys();
+        writer.endGroup();
+        for (const auto &child : children) {
+            const auto full = key.isEmpty() ? child : key + QLatin1Char('/') + child;
+            previous.insert(full, writer.value(full));
+        }
+    }
+    if (value) writer.setValue(key, *value);
+    else writer.remove(key);
+    writer.sync();
+    const bool failed = writer.status() != QSettings::NoError;
+    if (failed) {
+        // QSettings instances share cached changes, even after an unsuccessful sync.
+        if (value && !previous.contains(key)) writer.remove(key);
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+            writer.setValue(it.key(), it.value());
+        writer.sync();
+    }
+    if (m_commitFailed != failed) {
+        m_commitFailed = failed;
+        emit commitStatusChanged();
+    }
+    return !failed;
+}
+
+bool SettingsManager::setValue(const QString &key, const QVariant &value)
+{
+    return commit(key, &value);
 }
 
 bool SettingsManager::contains(const QString &key) const
@@ -49,16 +90,16 @@ bool SettingsManager::contains(const QString &key) const
     return m_settings.contains(key);
 }
 
-void SettingsManager::remove(const QString &key)
+bool SettingsManager::remove(const QString &key)
 {
-    m_settings.remove(key);
+    return commit(key, nullptr);
 }
 
 void SettingsManager::setSoundEnabled(bool enabled)
 {
     if (enabled == soundEnabled())
         return;
-    m_settings.setValue(QStringLiteral("audio/enabled"), enabled);
+    if (!setValue(QStringLiteral("audio/enabled"), enabled)) return;
     emit soundEnabledChanged();
 }
 
@@ -67,7 +108,7 @@ void SettingsManager::setSoundVolume(qreal volume)
     volume = std::isfinite(volume) ? qBound<qreal>(0.0, volume, 1.0) : 0.0;
     if (qFuzzyCompare(volume, soundVolume()))
         return;
-    m_settings.setValue(QStringLiteral("audio/volume"), volume);
+    if (!setValue(QStringLiteral("audio/volume"), volume)) return;
     emit soundVolumeChanged();
 }
 
@@ -75,6 +116,6 @@ void SettingsManager::setAnimationsEnabled(bool enabled)
 {
     if (enabled == animationsEnabled())
         return;
-    m_settings.setValue(QStringLiteral("ui/animations"), enabled);
+    if (!setValue(QStringLiteral("ui/animations"), enabled)) return;
     emit animationsEnabledChanged();
 }

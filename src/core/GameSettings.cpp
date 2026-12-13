@@ -37,6 +37,10 @@ void GameSettings::setValue(const QString &key, const QVariant &value)
     if (full.isEmpty() || !m_settings)
         return;
     m_settings->setValue(full, value);
+    if (m_settings->commitFailed()) {
+        emit persistenceFailed();
+        return;
+    }
     emit valueChanged(key, value);
 }
 
@@ -51,7 +55,10 @@ void GameSettings::remove(const QString &key)
     const QString full = namespaced(key);
     if (full.isEmpty() || !m_settings)
         return;
-    m_settings->remove(full);
+    if (!m_settings->remove(full)) {
+        emit persistenceFailed();
+        return;
+    }
     emit valueChanged(key, QVariant{});
 }
 
@@ -59,7 +66,10 @@ void GameSettings::clear()
 {
     if (m_gameId.isEmpty() || !m_settings)
         return;
-    m_settings->remove(QStringLiteral("games/%1/settings").arg(m_gameId));
+    if (!m_settings->remove(QStringLiteral("games/%1/settings").arg(m_gameId))) {
+        emit persistenceFailed();
+        return;
+    }
 }
 
 void GameSettings::activate(const QString &gameId, const QVariantMap &schema)
