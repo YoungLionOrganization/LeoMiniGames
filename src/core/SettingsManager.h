@@ -4,10 +4,12 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariant>
+#include <QStringList>
 
 class SettingsManager final : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool commitFailed READ commitFailed NOTIFY commitStatusChanged)
     Q_PROPERTY(bool soundEnabled READ soundEnabled WRITE setSoundEnabled NOTIFY soundEnabledChanged)
     Q_PROPERTY(qreal soundVolume READ soundVolume WRITE setSoundVolume NOTIFY soundVolumeChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY animationsEnabledChanged)
@@ -22,9 +24,11 @@ public:
 
     Q_INVOKABLE QVariant value(const QString &key) const;
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &fallback) const;
-    Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
+    bool commitFailed() const { return m_commitFailed; }
+    Q_INVOKABLE bool setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE bool contains(const QString &key) const;
-    Q_INVOKABLE void remove(const QString &key);
+    Q_INVOKABLE bool remove(const QString &key);
+    QStringList keysUnder(const QString &group) const;
 
 public slots:
     void setSoundEnabled(bool enabled);
@@ -32,10 +36,14 @@ public slots:
     void setAnimationsEnabled(bool enabled);
 
 signals:
+    void commitStatusChanged();
     void soundEnabledChanged();
     void soundVolumeChanged();
     void animationsEnabledChanged();
 
 private:
+    bool commit(const QString &key, const QVariant *value);
+    bool m_commitFailed = false;
+    QString m_fileName;
     mutable QSettings m_settings;
 };

@@ -30,6 +30,10 @@ target_link_libraries(test_game_services PRIVATE lmg_core)
 add_test(NAME game_services_regressions COMMAND test_game_services)
 set_tests_properties(game_services_regressions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_settings_commit test_settings_commit.cpp)
+target_link_libraries(test_settings_commit PRIVATE lmg_core)
+add_test(NAME settings_commit COMMAND test_settings_commit)
+
 add_executable(test_storage_lock test_storage_lock.cpp)
 target_link_libraries(test_storage_lock PRIVATE lmg_core)
 add_test(NAME exclusive_storage COMMAND test_storage_lock)
@@ -56,6 +60,14 @@ set_tests_properties(input_reentrancy PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=of
 add_executable(test_catalog_tickets test_catalog_tickets.cpp)
 target_link_libraries(test_catalog_tickets PRIVATE lmg_core)
 add_test(NAME catalog_tickets COMMAND test_catalog_tickets)
+
+add_executable(test_diagnostics_rate test_diagnostics_rate.cpp)
+target_link_libraries(test_diagnostics_rate PRIVATE lmg_core)
+add_test(NAME diagnostics_rate COMMAND test_diagnostics_rate)
+
+add_executable(test_diagnostics_session test_diagnostics_session.cpp)
+target_link_libraries(test_diagnostics_session PRIVATE lmg_core)
+add_test(NAME diagnostics_session COMMAND test_diagnostics_session)
 
 add_executable(test_runtime_platform test_runtime_platform.cpp)
 target_link_libraries(test_runtime_platform PRIVATE lmg_core)
@@ -231,6 +243,17 @@ set_tests_properties(sdk_examples PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 if(NOT ANDROID AND NOT IOS)
     add_subdirectory(${CMAKE_SOURCE_DIR}/native-sdk/ExampleNativeGame ${CMAKE_CURRENT_BINARY_DIR}/native-sdk-example)
 endif()
+
+add_executable(test_settings_schema test_settings_schema.cpp)
+target_link_libraries(test_settings_schema PRIVATE lmg_core)
+add_test(NAME settings_schema COMMAND test_settings_schema)
+
+# Exercise the production shared pressable control with synthetic key events.
+add_executable(test_pressable_keyboard test_pressable_keyboard.cpp)
+target_link_libraries(test_pressable_keyboard PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_compile_definitions(test_pressable_keyboard PRIVATE LMG_PRESSABLE_SOURCE="${CMAKE_SOURCE_DIR}/qml/PressableSurface.qml")
+add_test(NAME pressable_keyboard COMMAND test_pressable_keyboard)
+set_tests_properties(pressable_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
 
 add_executable(test_virtual_joystick test_virtual_joystick.cpp)
 target_link_libraries(test_virtual_joystick PRIVATE lmg_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
