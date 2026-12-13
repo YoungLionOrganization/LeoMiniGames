@@ -67,7 +67,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 4.4 Bound in-memory value complexity — [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) — [Architecture L234–L240](ARCHITECTURE.md#L234-L240)
   - [ ] 4.5 Deliver user-controlled backup and restore — [#81](https://github.com/YoungLionOrganization/LeoMiniGames/issues/81) — [Architecture L242–L248](ARCHITECTURE.md#L242-L248)
   - [ ] 4.6 Validate migrations before committing — [Architecture L250–L254](ARCHITECTURE.md#L250-L254)
-  - [ ] 4.7 Enforce settings schema at write time — [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) — [Architecture L256–L262](ARCHITECTURE.md#L256-L262)
+  - [ ] 4.7 Enforce settings schema at write time — `47496795e535d00926395e04d025ef5853192641` · Debian 13, Qt 6.8.2, g++ · src/core/GameSettings.cpp · /tmp/settings_schema from tests/test_settings_schema.cpp passed rejection, reopen and compatibility checks. — [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) — [Architecture L256–L262](ARCHITECTURE.md#L256-L262)
   - [ ] 4.8 Bound per-game settings storage — [#43](https://github.com/YoungLionOrganization/LeoMiniGames/issues/43) — [Architecture L264–L270](ARCHITECTURE.md#L264-L270)
   - [ ] 4.9 Report durable settings commit failures — [#44](https://github.com/YoungLionOrganization/LeoMiniGames/issues/44) — [Architecture L272–L278](ARCHITECTURE.md#L272-L278)
   - [ ] 4.10 Report statistics and achievement durability — [#24](https://github.com/YoungLionOrganization/LeoMiniGames/issues/24) — [Architecture L280–L286](ARCHITECTURE.md#L280-L286)
