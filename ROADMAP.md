@@ -160,7 +160,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 11.0 Localization and developer SDK quality — [Architecture L735–L739](ARCHITECTURE.md#L735-L739)
   - [ ] 11.1 Validate C++ and QML translation coverage — [#91](https://github.com/YoungLionOrganization/LeoMiniGames/issues/91) — [Architecture L741–L747](ARCHITECTURE.md#L741-L747)
   - [ ] 11.2 Support locale-aware plural categories — [#47](https://github.com/YoungLionOrganization/LeoMiniGames/issues/47) — [Architecture L749–L755](ARCHITECTURE.md#L749-L755)
-  - [ ] 11.3 Bound translation cache and malformed bundles — [#49](https://github.com/YoungLionOrganization/LeoMiniGames/issues/49) — [Architecture L757–L763](ARCHITECTURE.md#L757-L763)
+  - [ ] 11.3 Bound translation cache and malformed bundles — `c052f39720074f2c625e606ce0028c4232f3da0e` · Debian 13 / Qt 6.8.2 · src/core/GameI18n.cpp · tests/test_game_services.cpp · direct g++ build, QT_QPA_PLATFORM=offscreen /tmp/services_test passed 112 assertions, python3 tools/source_guard.py passed — [#49](https://github.com/YoungLionOrganization/LeoMiniGames/issues/49) — [Architecture L757–L763](ARCHITECTURE.md#L757-L763)
   - [ ] 11.4 Maintain SDK quickstarts and schemas — [Architecture L765–L769](ARCHITECTURE.md#L765-L769)
   - [ ] 11.5 Keep translations and presentation data separated — [Architecture L771–L775](ARCHITECTURE.md#L771-L775)
   - [ ] 11.6 Design creator tooling and diagnostics — [Architecture L777–L781](ARCHITECTURE.md#L777-L781)

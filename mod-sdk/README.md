@@ -36,6 +36,10 @@ Migration callbacks must return a plain map, advance the schema monotonically an
 
 Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.
 
+### Translation cache and diagnostics
+
+Locale bundles are limited to 2 MiB per JSON file. The active game session retains at most 16 locale entries (including failed lookups) and 4 MiB of serialized-input accounting plus per-entry overhead, evicting least-recently-used entries. Switching language reuses the bounded cache; activating a game clears it. Malformed, oversized, unreadable and missing declared or selected bundles produce deduplicated `lmg.i18n` diagnostics; normal fallback remains available. The byte budget is not a measurement of exact process heap usage.
+
 ### Game settings quotas
 
 Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Host-wide settings are not subject to game quotas.
