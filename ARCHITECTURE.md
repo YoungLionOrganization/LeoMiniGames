@@ -80,7 +80,7 @@ A single registry presents built-in, legacy, modern and trusted-native games; ca
 
 ### 1.4 Prevent registry ID collisions
 
-**Contract:** Prevent registry ID collisions. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** GameRegistry reserves built-in and trusted-native IDs in ModManager on refresh. Check before download and before committing a replacement. Show conflicts on mod cards and retain removal for previously installed RCCs.
 
 **Acceptance:** Reject or explicitly resolve a catalog/native/built-in ID collision before committing installation; the library and installed model agree.
 

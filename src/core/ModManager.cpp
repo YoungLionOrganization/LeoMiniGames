@@ -148,7 +148,11 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
     case InstalledVersionRole: return entry.installedVersion;
     case StateRole: return entry.state;
     case ProgressRole: return entry.progress;
-    case ErrorRole: return entry.operationError;
+    case ErrorRole:
+        if (m_reservedGameIds.contains(entry.id))
+            return entry.installed ? tr("Game ID in use. Remove this mod from Installed.")
+                                   : tr("Game ID reserved by a built-in or native game.");
+        return entry.operationError;
     case MinAppVersionRole: return entry.minAppVersion;
     case TagsRole: return entry.tags;
     case PublisherStatusRole: return entry.publisherStatus;
@@ -455,9 +459,17 @@ void ModManager::refresh()
     });
 }
 
+void ModManager::setReservedGameIds(const QSet<QString> &ids)
+{
+    if (m_reservedGameIds == ids) return;
+    m_reservedGameIds = ids;
+    if (!m_entries.isEmpty())
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ErrorRole});
+}
+
 void ModManager::install(const QString &id)
 {
-    if (m_loading) return;
+    if (m_loading || m_reservedGameIds.contains(id)) return;
     if (id == m_activeGameId) { setError(tr("Close the running game before changing its package.")); return; }
     const int row = indexOf(id);
     if (row < 0)
@@ -587,6 +599,10 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
 {
     if (row < 0 || row >= m_entries.size())
         return;
+    if (m_reservedGameIds.contains(m_entries.at(row).id)) {
+        failEntry(row, tr("Game ID conflict during download resolution."));
+        return;
+    }
     if (!url.userInfo().isEmpty() || !url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty()) {
         failEntry(row, QStringLiteral("Mod downloads require a valid HTTPS URL."));
         return;
@@ -729,6 +745,12 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         entry.progress = 1.0;
         updateRow(job->row, {StateRole, ProgressRole});
 
+        // A native plugin may have loaded while the ticket or package was in flight.
+        if (m_reservedGameIds.contains(entry.id)) {
+            QFile::remove(job->partPath);
+            failEntry(job->row, tr("Game ID conflict during installation."));
+            return;
+        }
         const bool hadPrevious = entry.installed && !entry.installedFile.isEmpty() && QFileInfo::exists(entry.installedFile);
         const QString previousFile = entry.installedFile;
         const QString previousVersion = entry.installedVersion;

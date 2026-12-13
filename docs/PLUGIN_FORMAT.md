@@ -31,3 +31,5 @@ Modern API 0.7 also uses api_version, min_api_version and required_capabilities;
 ## Security fields
 
 A manifest may describe a requested `plugin_level`, but it cannot prove publisher verification, review, native trust or Level 3 authorization. RCC metadata is clamped to Level 1/2. Level 3 is established only by trusted catalog/client metadata and native trust policy.
+
+Built-in and loaded native games reserve their IDs. A catalog RCC with a reserved ID cannot install or update. If a previously installed mod conflicts, close the game and use **Mods → Installed → Remove** to remove the RCC. The built-in or native game keeps its ID. Choose a distinct manifest and catalog ID before redistributing the mod.
