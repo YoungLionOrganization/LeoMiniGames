@@ -337,7 +337,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.5 Preserve previous RCC import on validation failure
 
-**Contract:** Preserve previous RCC import on validation failure. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Verify the independent candidate copy, inspect its manifest and API, check registry collisions and confirm mounting before retiring the previous import. A close veto rolls back the candidate.
 
 **Acceptance:** Stage and validate replacement before swapping current import; invalid hash/copy/manifest leaves old import usable.
 
@@ -796,7 +796,7 @@ Developer authorization is a scoped, expiring server-backed session, not a perma
 
 ### 12.2 Prevent deferred RCC cleanup from retiring new import
 
-**Contract:** Prevent deferred RCC cleanup from retiring new import. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Each import owns a unique cache path even for identical bytes. Unmount the old resource after successful close and queue deletion only for its captured file.
 
 **Acceptance:** Use immutable generation/ownership tokens; reimport same ID while prior cleanup is queued and prove new mount remains valid.
 

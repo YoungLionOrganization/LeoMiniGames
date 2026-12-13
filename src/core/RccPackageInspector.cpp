@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QResource>
+#include <QtEndian>
 
 namespace {
 constexpr qint64 kMaxManifestBytes = 1024 * 1024;
@@ -63,6 +64,25 @@ RccPackageInspection RccPackageInspector::inspect(const QString &rccFile, const 
     if (!info.isFile()) { result.error = QStringLiteral("RCC package does not exist."); return result; }
     if (!expectedId.isEmpty() && !validId(expectedId)) { result.error = QStringLiteral("Expected package id is invalid."); return result; }
     if (!expectedEntry.isEmpty() && !safeRelativePath(expectedEntry)) { result.error = QStringLiteral("Expected entry path is unsafe."); return result; }
+
+    // Qt can leave a failed registration mapped, preventing deletion on Windows.
+    // Reject invalid headers before giving the file to the resource system.
+    QFile input(rccFile);
+    const QByteArray header = input.open(QIODevice::ReadOnly) ? input.read(24) : QByteArray{};
+    input.close();
+    const quint32 version = header.size() >= 20 ? qFromBigEndian<quint32>(header.constData() + 4) : 0;
+    const int headerSize = version >= 3 ? 24 : 20;
+    if (!header.startsWith("qres") || version < 1 || version > 3 || header.size() < headerSize) {
+        result.error = QStringLiteral("Invalid RCC header.");
+        return result;
+    }
+    for (int pos : {8, 12, 16}) {
+        const qint32 offset = qFromBigEndian<qint32>(header.constData() + pos);
+        if (offset < headerSize || offset >= info.size()) {
+            result.error = QStringLiteral("Invalid RCC section offset.");
+            return result;
+        }
+    }
 
     const QString probeRoot = probeRootFor(rccFile);
     if (!QResource::registerResource(info.absoluteFilePath(), probeRoot)) { result.error = QStringLiteral("Qt rejected the RCC package."); return result; }
