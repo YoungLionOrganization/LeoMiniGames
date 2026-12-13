@@ -313,7 +313,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.2 Recover interrupted same-version reinstall
 
-**Contract:** Recover interrupted same-version reinstall. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Each install gets a unique directory. The atomic index binds the committed file to its verified SHA-256, independent of the advertised version. Keep the old bytes until commit. Ignore unreferenced candidates after restart.
 
 **Acceptance:** Use immutable hash identity/staging and an explicit commit marker or equivalent deterministic recovery; inject crash at each transition.
 

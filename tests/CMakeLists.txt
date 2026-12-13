@@ -106,9 +106,17 @@ add_test(NAME installed_rcc_session COMMAND LeoMiniGames --smoke-test)
 set_tests_properties(installed_rcc_session PROPERTIES TIMEOUT 35
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LMG_SMOKE_MOD_RCC=${COMPAT_RCC_DIR}/v0_6_services.rcc;LMG_SMOKE_ONLY_MOD=1")
 
+# Same manifest and version, distinct RCC encoding for republish recovery tests.
+add_custom_command(OUTPUT ${COMPAT_RCC_DIR}/republished.rcc
+    COMMAND $<TARGET_FILE:Qt6::rcc> --binary --format-version 2 --no-compress
+        ${COMPAT_FIXTURE_DIR}/v0_7_modern/mod.qrc -o ${COMPAT_RCC_DIR}/republished.rcc
+    DEPENDS ${COMPAT_RCC_DIR}/v0_7_modern.rcc
+    VERBATIM)
+add_custom_target(republished_rcc DEPENDS ${COMPAT_RCC_DIR}/republished.rcc)
+add_dependencies(republished_rcc compat_rcc_fixtures)
 add_executable(test_mod_recovery test_mod_recovery.cpp)
 target_link_libraries(test_mod_recovery PRIVATE lmg_core)
-add_dependencies(test_mod_recovery compat_rcc_fixtures)
+add_dependencies(test_mod_recovery republished_rcc)
 add_test(NAME mod_recovery COMMAND test_mod_recovery ${COMPAT_RCC_DIR})
 
 add_executable(test_rcc_compat

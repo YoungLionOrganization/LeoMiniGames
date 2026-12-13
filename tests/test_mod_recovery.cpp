@@ -52,6 +52,10 @@ int main(int argc, char **argv)
         if (args[3] == "seed") {
             install(legacy, "0.6.2", "v0_6_services.rcc");
             install(id, "0.7.0", "v0_7_modern.rcc");
+        } else if (args[3] == "republish") {
+            install(id, "0.7.0", "republished.rcc");
+        } else if (args[3] == "tampered") {
+            if (mods.isInstalled(id) || !mods.isInstalled(legacy)) qFatal("digest mismatch accepted");
         } else {
             if (!mods.isInstalled(id) || !mods.isInstalled(legacy) || network.requests)
                 qFatal("offline restart lost an installed package");
@@ -85,5 +89,40 @@ int main(int argc, char **argv)
     writeFile(index, QByteArray(2 * 1024 * 1024 + 1, 'x'));
     restart("recover");
     restart("normal");
+    const auto installedPath = [&] {
+        for (const auto &value : QJsonDocument::fromJson(readFile(index)).array()) {
+            const auto row = value.toObject();
+            if (row["id"].toString() == id) return row["file"].toString();
+        }
+        return QString{};
+    };
+    const auto oldIndex = readFile(index);
+    const auto oldPath = installedPath();
+    const auto oldBytes = readFile(oldPath);
+    restart("republish");
+    const auto newIndex = readFile(index);
+    const auto newPath = installedPath();
+    const auto newBytes = readFile(newPath);
+    if (newPath == oldPath || oldBytes == newBytes || newBytes != readFile(args[1] + "/republished.rcc"))
+        qFatal("same-version replacement reused the committed path");
+
+    // Recreate each durable boundary and start a fresh process without destructor cleanup.
+    QDir().mkpath(QFileInfo(oldPath).absolutePath());
+    writeFile(oldPath, oldBytes);
+    writeFile(index, oldIndex);
+    writeFile(index + ".bak", oldIndex);
+    if (!QFile::rename(newPath, newPath + ".part")) qFatal("cannot simulate staging");
+    restart("normal");
+    if (installedPath() != oldPath || readFile(oldPath) != oldBytes) qFatal("staging displaced old package");
+    if (!QFile::rename(newPath + ".part", newPath)) qFatal("cannot simulate finalization");
+    restart("normal");
+    if (installedPath() != oldPath || readFile(oldPath) != oldBytes) qFatal("uncommitted package selected");
+    writeFile(index, newIndex);
+    restart("normal");
+    if (installedPath() != newPath || readFile(index + ".bak") != newIndex)
+        qFatal("committed package did not supersede the previous generation");
+    writeFile(newPath, oldBytes);
+    restart("tampered");
+    qInfo("PASS: same-version replacement across stage, finalize, commit and digest mismatch");
     qInfo("PASS: two offline packages recovered after missing, malformed and oversized indexes");
 }

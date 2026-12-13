@@ -462,6 +462,7 @@ void ModManager::refresh()
                 entry.installed = true;
                 entry.installedVersion = local.installedVersion;
                 entry.installedFile = local.installedFile;
+                entry.installedSha256 = local.installedSha256;
                 entry.installedEntry = local.installedEntry;
                 entry.installedMountRoot = local.installedMountRoot;
                 entry.settingsSchema = local.settingsSchema;
@@ -634,7 +635,8 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
     }
 
     Entry &entry = m_entries[row];
-    const QString key = QString::fromLatin1(QCryptographicHash::hash(entry.version.toUtf8(), QCryptographicHash::Sha256).toHex());
+    // Even a republished version must never overwrite the committed generation.
+    const QString key = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString versionDir = PackagePaths::directory(m_paths->mods(), entry.id, key);
     if (versionDir.isEmpty()) { failEntry(row, tr("Could not create a contained mod directory.")); return; }
 
@@ -775,25 +777,18 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         const QString previousVersion = entry.installedVersion;
         const QString previousEntry = entry.installedEntry;
         const QString previousMountRoot = entry.installedMountRoot.isEmpty() ? QStringLiteral("/mods/%1").arg(entry.id) : entry.installedMountRoot;
-        const QString rollbackFile = job->finalPath + QStringLiteral(".rollback");
-        QFile::remove(rollbackFile);
-
-        if (hadPrevious) {
+        if (hadPrevious)
             QResource::unregisterResource(previousFile, previousMountRoot);
-            if (QFileInfo(previousFile).absoluteFilePath() == QFileInfo(job->finalPath).absoluteFilePath()) {
-                if (!QFile::rename(previousFile, rollbackFile)) {
-                    QResource::registerResource(previousFile, previousMountRoot);
-                    failEntry(job->row, QStringLiteral("Could not prepare the installed mod for replacement."));
-                    return;
-                }
-            }
-        }
 
+        bool finalized = false;
         const auto rollback = [&](const QString &message) {
-            if (!entry.installedMountRoot.isEmpty()) QResource::unregisterResource(job->finalPath, entry.installedMountRoot);
-            QFile::remove(job->finalPath);
-            if (QFileInfo::exists(rollbackFile))
-                QFile::rename(rollbackFile, previousFile);
+            if (finalized) {
+                if (!entry.installedMountRoot.isEmpty())
+                    QResource::unregisterResource(job->finalPath, entry.installedMountRoot);
+                QFile::remove(job->finalPath);
+            } else {
+                QFile::remove(job->partPath);
+            }
             entry = previousMetadata;
             if (hadPrevious && QFileInfo::exists(previousFile) && QResource::registerResource(previousFile, previousMountRoot)) {
                 entry.installed = true;
@@ -810,8 +805,8 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             }
         };
 
-        QFile::remove(job->finalPath);
         if (!QFile::rename(job->partPath, job->finalPath)) { rollback(QStringLiteral("Could not finalize the mod package.")); return; }
+        finalized = true;
         const RccPackageInspection inspection = RccPackageInspector::inspect(job->finalPath, entry.id, entry.entryPath);
         if (!inspection.valid) { rollback(QStringLiteral("RCC validation failed: %1").arg(inspection.error)); return; }
         entry.installedMountRoot = inspection.mountRoot;
@@ -824,6 +819,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         entry.installed = true;
         entry.installedVersion = entry.version;
         entry.installedFile = job->finalPath;
+        entry.installedSha256 = actualSha;
         entry.installedEntry = entry.entryPath;
         entry.state = QStringLiteral("installed");
         entry.operationError.clear();
@@ -833,11 +829,10 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         if (QFileInfo::exists(localIconPath))
             entry.iconUrl = QStringLiteral("qrc:/mods/%1/assets/icon.png").arg(entry.id);
         if (!saveInstalled()) { rollback(tr("Could not commit the installed mod index.")); return; }
-        QFile::remove(rollbackFile);
         if (hadPrevious && QFileInfo(previousFile).absoluteFilePath() != QFileInfo(job->finalPath).absoluteFilePath()) {
             const QString oldVersionDir = QFileInfo(previousFile).absolutePath();
             QFile::remove(previousFile);
-            QDir(oldVersionDir).removeRecursively();
+            QDir().rmdir(oldVersionDir);
         }
 
         updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole, IconUrlRole});
@@ -874,6 +869,7 @@ void ModManager::uninstall(const QString &id)
     entry.installed = false;
     entry.installedVersion.clear();
     entry.installedFile.clear();
+    entry.installedSha256.clear();
     entry.installedEntry.clear();
     entry.installedMountRoot.clear();
     entry.state = QStringLiteral("idle");
@@ -1127,6 +1123,7 @@ void ModManager::loadInstalled()
         entry.installed = true;
         entry.installedVersion = object.value(QStringLiteral("installed_version")).toString();
         entry.installedFile = object.value(QStringLiteral("file")).toString();
+        entry.installedSha256 = object.value(QStringLiteral("installed_sha256")).toString();
         entry.installedEntry = object.value(QStringLiteral("entry")).toString(QStringLiteral("Main.qml"));
         entry.installedMountRoot = object.value(QStringLiteral("mount_root")).toString();
         entry.entryPath = entry.installedEntry;
@@ -1145,6 +1142,14 @@ void ModManager::loadInstalled()
         const QString root = QFileInfo(m_paths->mods()).canonicalFilePath() + QLatin1Char('/');
         const QString installedPath = QFileInfo(entry.installedFile).canonicalFilePath();
         if (installedPath.isEmpty() || !installedPath.startsWith(root) || !PackagePaths::inside(m_paths->mods()+QLatin1Char('/')+entry.id, entry.installedFile)) continue;
+        if (object.contains(QStringLiteral("installed_sha256"))) {
+            QFile package(installedPath);
+            QCryptographicHash hash(QCryptographicHash::Sha256);
+            if (entry.installedSha256.size() != 64 || !package.open(QIODevice::ReadOnly)
+                || package.size() > kMaxModBytes || !hash.addData(&package)
+                || QString::fromLatin1(hash.result().toHex()) != entry.installedSha256)
+                continue;
+        }
         entry.installedFile = installedPath;
         registerInstalled(entry);
         m_entries.append(entry);
@@ -1207,6 +1212,8 @@ bool ModManager::saveInstalled()
         object.insert(QStringLiteral("catalog_version"), entry.version);
         object.insert(QStringLiteral("installed_version"), entry.installedVersion);
         object.insert(QStringLiteral("file"), entry.installedFile);
+        if (!entry.installedSha256.isEmpty())
+            object.insert(QStringLiteral("installed_sha256"), entry.installedSha256);
         object.insert(QStringLiteral("entry"), entry.installedEntry);
         object.insert(QStringLiteral("mount_root"), entry.installedMountRoot);
         array.append(object);

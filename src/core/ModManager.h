@@ -93,7 +93,7 @@ private:
 
         QJsonObject installedManifest;
         bool installed = false;
-        QString installedVersion, installedFile, installedEntry, installedMountRoot;
+        QString installedVersion, installedFile, installedSha256, installedEntry, installedMountRoot;
         QString state = QStringLiteral("idle");
         qreal progress = 0.0;
         QString operationError;
