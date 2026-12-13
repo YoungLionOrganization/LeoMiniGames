@@ -106,6 +106,11 @@ add_test(NAME installed_rcc_session COMMAND LeoMiniGames --smoke-test)
 set_tests_properties(installed_rcc_session PROPERTIES TIMEOUT 35
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LMG_SMOKE_MOD_RCC=${COMPAT_RCC_DIR}/v0_6_services.rcc;LMG_SMOKE_ONLY_MOD=1")
 
+add_executable(test_mod_recovery test_mod_recovery.cpp)
+target_link_libraries(test_mod_recovery PRIVATE lmg_core)
+add_dependencies(test_mod_recovery compat_rcc_fixtures)
+add_test(NAME mod_recovery COMMAND test_mod_recovery ${COMPAT_RCC_DIR})
+
 add_executable(test_rcc_compat
     test_rcc_compat.cpp
     ${CMAKE_SOURCE_DIR}/src/core/RccPackageInspector.cpp

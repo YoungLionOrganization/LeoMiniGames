@@ -6,3 +6,9 @@
 - Main-library behavior changes intentionally: installed external games now appear beside built-ins and open through the common `GameHost`.
 - Built-in v0.5.x score/stat keys are migrated from QSettings to CBOR once. App UI/config settings remain in QSettings.
 - New API use is opt-in. A plugin without lifecycle/i18n/save/settings-schema fields is still valid.
+
+## Offline mod index recovery
+
+On a successful install or removal the host commits `mods/installed.json` first and then refreshes `installed.json.bak`. Starting with a valid older index also creates the backup. When the primary is missing or unreadable, startup checks the backup and validates the referenced packages before repairing the primary. Damaged files are preserved under `installed.json.corrupt-*`. The Mods page reports recovery or incomplete validation. Neither index grants publisher verification or review status.
+
+If both copies are missing or unusable, the host leaves package files in place. It never installs arbitrary RCC files discovered while scanning storage. A backup write failure is reported separately from the already committed operation.

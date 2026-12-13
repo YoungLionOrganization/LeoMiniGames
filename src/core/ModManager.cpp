@@ -28,9 +28,11 @@
 #include <QSaveFile>
 #include <QSslSocket>
 #include <QTimer>
+#include <QUuid>
 #include <QVersionNumber>
 #include <QtGlobal>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -81,6 +83,45 @@ bool isOfficialCatalogOrigin(const QString &base)
 }
 
 constexpr qint64 kMaxJsonResponseBytes = 2LL * 1024LL * 1024LL;
+
+QJsonDocument readIndex(const QString &path, bool allowPartial = false)
+{
+    const QFileInfo info(path);
+    QFile file(path);
+    if (!info.isFile() || info.isSymLink() || !file.open(QIODevice::ReadOnly)
+        || file.size() > kMaxJsonResponseBytes) return QJsonDocument{};
+    const auto bytes = file.read(kMaxJsonResponseBytes + 1);
+    if (bytes.size() != file.size() || bytes.size() > kMaxJsonResponseBytes) return QJsonDocument{};
+    const auto doc = QJsonDocument::fromJson(bytes);
+    if (!doc.isArray()) return QJsonDocument{};
+    if (allowPartial) return doc;
+    QSet<QString> ids;
+    for (const auto &value : doc.array()) {
+        const auto item = value.toObject();
+        const auto id = item.value(QStringLiteral("id")).toString();
+        if (!RccPackageInspector::validId(id) || ids.contains(id)
+            || item.value(QStringLiteral("file")).toString().isEmpty()) return QJsonDocument{};
+        ids.insert(id);
+    }
+    return doc;
+}
+
+bool preserveDamagedIndex(const QString &path)
+{
+    const QFileInfo info(path);
+    if (info.isSymLink()) return false;
+    if (!info.exists()) return true;
+    if (!info.isFile()) return false;
+    if (!readIndex(path).isNull()) return true;
+    return QFile::rename(path, path + QStringLiteral(".corrupt-") + QUuid::createUuid().toString(QUuid::WithoutBraces));
+}
+
+bool writeIndex(const QString &path, const QByteArray &bytes)
+{
+    if (bytes.size() > kMaxJsonResponseBytes || QFileInfo(path).isSymLink()) return false;
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
 }
 
 struct ModManager::Impl
@@ -1037,14 +1078,18 @@ void ModManager::registerInstalled(Entry &entry)
 void ModManager::loadInstalled()
 {
     const QString indexPath = m_paths->mods() + QStringLiteral("/installed.json");
-    QFile file(indexPath);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > kMaxJsonResponseBytes)
-        return;
-
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isArray())
-        return;
+    const QString backup = indexPath + QStringLiteral(".bak");
+    auto document = readIndex(indexPath);
+    const bool recovering = document.isNull();
+    if (recovering) {
+        document = readIndex(backup);
+        if (document.isNull()) document = readIndex(indexPath, true);
+        if (document.isNull()) {
+            if (QFileInfo::exists(indexPath) || QFileInfo::exists(backup))
+                setError(tr("No readable installed mod index. Package files were retained."));
+            return;
+        }
+    }
 
     beginResetModel();
     m_entries.clear();
@@ -1063,10 +1108,10 @@ void ModManager::loadInstalled()
         for (const QJsonValue &v : object.value(QStringLiteral("tags")).toArray()) entry.tags.append(v.toString());
         entry.apiVersion = object.value(QStringLiteral("api_version")).toString();
         for (const QJsonValue &v : object.value(QStringLiteral("capabilities")).toArray()) if (v.isString()) entry.capabilities.append(v.toString());
-        entry.publisherStatus = object.value(QStringLiteral("publisher_status")).toString(QStringLiteral("Local/Sideloaded"));
+        entry.publisherStatus = QStringLiteral("Local/Sideloaded");
         entry.publisherVerified = false;
         entry.publisherVerification = QStringLiteral("unverified");
-        entry.reviewed = object.value(QStringLiteral("reviewed")).toBool(false);
+        entry.reviewed = false;
         entry.license = object.value(QStringLiteral("license")).toString();
         entry.licenseFile = object.value(QStringLiteral("license_file")).toString();
         entry.sourceUrl = object.value(QStringLiteral("source_url")).toString();
@@ -1087,7 +1132,7 @@ void ModManager::loadInstalled()
         entry.entryPath = entry.installedEntry;
         entry.packageFormat = QStringLiteral("rcc-v1");
 
-        if (!validId(entry.id) || !safeEntryPath(entry.installedEntry))
+        if (!validId(entry.id) || indexOf(entry.id) >= 0 || !safeEntryPath(entry.installedEntry))
             continue;
         if (!QFileInfo::exists(entry.installedFile)) {
             for (const QString &suffix : {QStringLiteral(".rollback"), QStringLiteral(".uninstall")}) {
@@ -1106,9 +1151,26 @@ void ModManager::loadInstalled()
     }
     endResetModel();
     emit countChanged();
+
+    const bool complete = m_entries.size() == document.array().size()
+        && std::all_of(m_entries.cbegin(), m_entries.cend(), [](const Entry &entry) { return entry.installed; });
+    if (!complete) {
+        setError(tr("Some installed mods failed validation. Their index and files were retained."));
+        return;
+    }
+    const auto bytes = document.toJson(QJsonDocument::Compact);
+    if (recovering) {
+        if (!preserveDamagedIndex(indexPath) || !writeIndex(indexPath, bytes)) {
+            setError(tr("Mods loaded from backup. The installed index could not be repaired."));
+            return;
+        }
+        setError(tr("Recovered the installed mod index from backup."));
+    } else if (readIndex(backup) != document && !writeIndex(backup, bytes)) {
+        setError(tr("Could not back up the installed mod index."));
+    }
 }
 
-bool ModManager::saveInstalled() const
+bool ModManager::saveInstalled()
 {
     QJsonArray array;
     for (const Entry &entry : m_entries) {
@@ -1150,9 +1212,11 @@ bool ModManager::saveInstalled() const
         array.append(object);
     }
 
-    QSaveFile file(m_paths->mods() + QStringLiteral("/installed.json"));
-    if (!file.open(QIODevice::WriteOnly)) return false;
-    const QByteArray bytes = QJsonDocument(array).toJson(QJsonDocument::Indented);
-    if (file.write(bytes) != bytes.size()) { file.cancelWriting(); return false; }
-    return file.commit();
+    const QString path = m_paths->mods() + QStringLiteral("/installed.json");
+    const auto bytes = QJsonDocument(array).toJson(QJsonDocument::Compact);
+    if (!preserveDamagedIndex(path) || !writeIndex(path, bytes)) return false;
+    // The primary commit is authoritative. Never roll back its package on a mirror error.
+    if (!writeIndex(path + QStringLiteral(".bak"), bytes))
+        setError(tr("Could not back up the installed mod index."));
+    return true;
 }

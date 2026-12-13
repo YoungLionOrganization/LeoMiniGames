@@ -305,7 +305,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.1 Recover corrupt or missing installed index
 
-**Contract:** Recover corrupt or missing installed index. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Mirror each committed installed index atomically. Validate package paths, RCC identity and API compatibility before repairing a missing or corrupt primary from the mirror. Retain damaged metadata for diagnosis and grant no publisher trust from either copy.
 
 **Acceptance:** Rebuild from validated on-disk manifests without trusting arbitrary files; quarantine bad entries and expose recovery diagnostics.
 
