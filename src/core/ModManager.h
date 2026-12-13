@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QJsonObject>
@@ -47,6 +48,7 @@ public:
     bool loading() const; QString error() const; QString apiBaseUrl() const; int count() const;
     bool tlsAvailable() const; QString tlsBackend() const;
 
+    void setReservedGameIds(const QSet<QString> &ids);
     void setActiveGameId(const QString &id) { m_activeGameId = id; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void install(const QString &id);
@@ -108,6 +110,7 @@ private:
     static bool validId(const QString &id); static bool safeEntryPath(const QString &path); static bool versionAtLeast(const QString &current, const QString &minimum);
 
     AppPaths *m_paths = nullptr; SettingsManager *m_settings = nullptr; std::unique_ptr<Impl> m_impl;
+    QSet<QString> m_reservedGameIds;
     QString m_activeGameId;
     QList<Entry> m_entries; bool m_loading = false; QString m_error;
 };

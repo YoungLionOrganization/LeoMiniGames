@@ -91,11 +91,13 @@ void GameRegistry::refresh()
     const int oldTotal = totalCount();
     beginResetModel();
     m_all.clear();
+    QSet<QString> reservedIds;
 
     if (m_plugins) {
         for (int row = 0; row < m_plugins->rowCount(); ++row) {
             Entry entry;
             entry.id = modelValue(m_plugins, row, "gameId").toString();
+            reservedIds.insert(entry.id);
             entry.name = modelValue(m_plugins, row, "gameName").toString();
             entry.localizedName = entry.name;
             entry.description = modelValue(m_plugins, row, "gameDescription").toString();
@@ -115,6 +117,7 @@ void GameRegistry::refresh()
     }
 
     if (m_mods) {
+        m_mods->setReservedGameIds(reservedIds);
         for (int row = 0; row < m_mods->rowCount(); ++row) {
             if (!modelValue(m_mods, row, "modInstalled").toBool())
                 continue;
