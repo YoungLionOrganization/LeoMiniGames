@@ -1,4 +1,4 @@
-"""Mirror a published GitHub release to the YoungLion package bucket."""
+"""Publish verified GitHub downloads and signed native repositories without binary mirrors."""
 
 import argparse
 import json
@@ -108,7 +108,7 @@ def version_key(version):
     return tuple(map(int, version.split(".")))
 
 
-def store_file(path, tag, public):
+def store_file(path, tag, public, github=False):
     name = path.name
     stem = name.removeprefix(f"LeoMiniGames-{tag}-")
     require(stem != name, "Unexpected store asset prefix")
@@ -125,11 +125,13 @@ def store_file(path, tag, public):
                (".exe", "EXE"), (".run", "RUN"))
     fmt = next((label for suffix, label in formats if name.endswith(suffix)), None)
     require(fmt is not None, f"Unsupported store asset: {name}")
-    return {"name": name, "url": f"{public}/leominigames/releases/{tag}/downloads/{name}",
+    base = (f"https://github.com/YoungLionOrganization/LeoMiniGames/releases/download/{tag}" if github
+            else f"{public}/leominigames/releases/{tag}/downloads")
+    return {"name": name, "url": f"{base}/{name}",
             **inspect_asset(path), "platform": platform, "arch": arch, "format": fmt}
 
 
-def publish_store(bucket, tag, assets, expected, commit, public):
+def publish_store(bucket, tag, assets, expected, commit, public, github=False):
     # This machine-owned pointer is separate from editorial metadata.json
     # (descriptions, screenshots and logos). No other app's metadata is touched.
     require(bucket.name == "younglion-packages", "Unexpected YoungLion store bucket")
@@ -140,13 +142,26 @@ def publish_store(bucket, tag, assets, expected, commit, public):
     published = release["published_at"]
     require(isinstance(published, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*Z", published),
             "Missing published release timestamp")
-    files = [store_file(assets / name, tag, public) for name in sorted(expected)]
-    for entry in files:
-        key = f"leominigames/releases/{tag}/downloads/{entry['name']}"
-        remote = bucket.request("head-object", key)
-        require(remote["ContentLength"] == entry["size"] and
-                remote.get("Metadata", {}).get("sha256") == entry["sha256"],
-                f"Store asset not verified in R2: {key}")
+    files = [store_file(assets / name, tag, public, github) for name in sorted(expected)]
+    if github:
+        require(repository == "YoungLionOrganization/LeoMiniGames"
+                and not api(f"repos/{repository}")["private"], "Expected public LeoMiniGames repository")
+        pages = api(f"repos/{repository}/releases/{release['id']}/assets?per_page=100", "--paginate", "--slurp")
+        remote = {a["name"]: a for page in pages for a in page}
+        require(set(remote) == expected, "Published asset set differs from allowlist")
+        for entry in files:
+            item = remote[entry["name"]]
+            require(item["state"] == "uploaded" and item["size"] == entry["size"]
+                    and item.get("digest") == "sha256:" + entry["sha256"]
+                    and item["browser_download_url"] == entry["url"],
+                    f"GitHub asset not verified: {entry['name']}")
+    else:
+        for entry in files:
+            key = f"leominigames/releases/{tag}/downloads/{entry['name']}"
+            remote = bucket.request("head-object", key)
+            require(remote["ContentLength"] == entry["size"] and
+                    remote.get("Metadata", {}).get("sha256") == entry["sha256"],
+                    f"Store asset not verified in R2: {key}")
     manifest = {"schema": 1, "id": "leominigames", "version": tag[1:],
                 "date": published[:10], "release_commit": commit, "files": files}
     with tempfile.TemporaryDirectory() as directory:
@@ -199,13 +214,15 @@ def publish(tag, assets, native, metadata, expected):
         require(existing.get("Metadata", {}).get("release-commit") == commit,
                 "Existing distribution marker belongs to a different commit")
         print(f"Distribution index: {public}/{marker}")
-        publish_store(bucket, tag, assets, expected, commit, public)
+        publish_store(bucket, tag, assets, expected, commit, public,
+                      github=existing.get("Metadata", {}).get("download-provider") == "github")
         return
 
     # A new signing attempt produces fresh signatures. Link only a complete snapshot.
     snapshot = f"{prefix}/native/{run}-{attempt}"
-    for filename in sorted(expected):
-        bucket.upload(assets / filename, f"{prefix}/downloads/{filename}")
+    # GitHub retains the verified full release assets. R2 stores only native repositories.
+    require(os.environ["GITHUB_REPOSITORY"] == "YoungLionOrganization/LeoMiniGames"
+            and not api("repos/YoungLionOrganization/LeoMiniGames")["private"], "Expected public repository")
     for path in sorted(native.rglob("*")):
         if path.is_dir() and not path.is_symlink():
             continue
@@ -214,7 +231,8 @@ def publish(tag, assets, native, metadata, expected):
     index = {
         "tag": tag,
         "release_commit": commit,
-        "downloads": f"{public}/{prefix}/downloads/",
+        "downloads": f"https://github.com/YoungLionOrganization/LeoMiniGames/releases/download/{tag}/",
+        "download_provider": "github",
         "apt": f"{public}/{snapshot}/apt/",
         "rpm": f"{public}/{snapshot}/rpm/",
     }
@@ -222,13 +240,13 @@ def publish(tag, assets, native, metadata, expected):
         path = Path(directory) / "distribution.json"
         path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         info = inspect_asset(path)
-        identity = {"sha256": info["sha256"], "release-commit": commit}
+        identity = {"sha256": info["sha256"], "release-commit": commit, "download-provider": "github"}
         if bucket.put(path, marker, identity, "--content-type", "application/json") is None:
             current = bucket.request("head-object", marker)
             require(current.get("Metadata", {}).get("release-commit") == commit,
                     "Existing distribution marker belongs to a different commit")
     print(f"Distribution index: {public}/{marker}")
-    publish_store(bucket, tag, assets, expected, commit, public)
+    publish_store(bucket, tag, assets, expected, commit, public, github=True)
 
 
 def main():
