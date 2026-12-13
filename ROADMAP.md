@@ -70,7 +70,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 4.7 Enforce settings schema at write time — [#42](https://github.com/YoungLionOrganization/LeoMiniGames/issues/42) — [Architecture L256–L262](ARCHITECTURE.md#L256-L262)
   - [ ] 4.8 Bound per-game settings storage — [#43](https://github.com/YoungLionOrganization/LeoMiniGames/issues/43) — [Architecture L264–L270](ARCHITECTURE.md#L264-L270)
   - [ ] 4.9 Report durable settings commit failures — [#44](https://github.com/YoungLionOrganization/LeoMiniGames/issues/44) — [Architecture L272–L278](ARCHITECTURE.md#L272-L278)
-  - [ ] 4.10 Report statistics and achievement durability — [#24](https://github.com/YoungLionOrganization/LeoMiniGames/issues/24) — [Architecture L280–L286](ARCHITECTURE.md#L280-L286)
+  - [ ] 4.10 Report statistics and achievement durability — `21d697f76568b892071fc7541eef6c8cf3d7c0da` · Debian 13 / Qt 6.8.2 · src/core/{GameStats,Achievements}.cpp · direct g++ build of tests/test_game_services.cpp (offscreen) passed 54 assertions with open and flush failures. Remote CI pending. — [#24](https://github.com/YoungLionOrganization/LeoMiniGames/issues/24) — [Architecture L280–L286](ARCHITECTURE.md#L280-L286)
   - [ ] 4.11 Validate lock, disk full and crash recovery — [Architecture L288–L292](ARCHITECTURE.md#L288-L292)
   - [ ] 4.12 Separate saves, settings and credentials — [Architecture L294–L298](ARCHITECTURE.md#L294-L298)
 

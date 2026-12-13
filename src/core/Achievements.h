@@ -14,9 +14,14 @@ public:
     Q_INVOKABLE bool isUnlocked(const QString &id) const;
     Q_INVOKABLE qreal progress(const QString &id) const;
     Q_INVOKABLE void setProgress(const QString &id, qreal progress);
+    Q_INVOKABLE bool retryPending();
     void activate(const QString &gameId);
-signals: void changed(); void unlocked(const QString &id);
+signals:
+    void persistenceFailed();
+    void changed(); void unlocked(const QString &id);
 private:
-    QString path() const; void load(); void persist() const;
+    QString path() const; void load();
+    QVariantMap m_pending;
+    QStringList m_pendingUnlocks;
     AppPaths *m_paths=nullptr; QString m_gameId; QVariantMap m_data;
 };

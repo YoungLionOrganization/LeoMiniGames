@@ -23,6 +23,7 @@ public:
     Q_INVOKABLE qint64 increment(const QString &name, qint64 amount);
     Q_INVOKABLE qint64 gamesPlayed() const;
     Q_INVOKABLE qint64 totalTimeMs() const;
+    Q_INVOKABLE bool retryPending();
     void activate(const QString &gameId);
     void startSession();
     void endSession();
@@ -30,9 +31,12 @@ public:
     void resumeSession();
     void backgroundSession();
     void foregroundSession();
-signals: void changed();
+signals:
+    void persistenceFailed();
+    void changed();
 private:
-    QString path() const; void load(); void persist() const;
+    QString path() const; void load();
+    QVariantMap m_pending;
     void updateSessionTimer();
     void stopActiveSegment();
     AppPaths *m_paths = nullptr; QString m_gameId; QVariantMap m_data; QElapsedTimer m_session;

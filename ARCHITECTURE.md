@@ -279,7 +279,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.10 Report statistics and achievement durability
 
-**Contract:** Report statistics and achievement durability. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** GameStats and Achievements publish committed values and retain failed changes for retry within the current game. See docs/sdk/STATS_FEEDBACK_API.md for retry and signal semantics.
 
 **Acceptance:** Return failure when persistent storage fails; make retries idempotent and avoid announcing unlocks that were not committed.
 
