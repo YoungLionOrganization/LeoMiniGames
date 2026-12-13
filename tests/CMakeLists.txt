@@ -128,6 +128,11 @@ target_include_directories(test_network_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_network_safety PRIVATE Qt6::Core Qt6::Network)
 add_test(NAME network_safety COMMAND test_network_safety)
 
+add_executable(test_developer_import test_developer_import.cpp)
+target_link_libraries(test_developer_import PRIVATE lmg_core)
+add_dependencies(test_developer_import compat_rcc_fixtures)
+add_test(NAME developer_import COMMAND test_developer_import ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
+
 add_executable(test_developer_manager test_developer_manager.cpp)
 target_include_directories(test_developer_manager PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_developer_manager PRIVATE lmg_core Qt6::Core Qt6::Gui Qt6::Qml
