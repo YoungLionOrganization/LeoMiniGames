@@ -77,8 +77,8 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 ### 5. Package installation and RCC safety (P0)
 
 - [ ] 5.0 Package installation and RCC safety — [Architecture L300–L304](ARCHITECTURE.md#L300-L304)
-  - [ ] 5.1 Recover corrupt or missing installed index — [#26](https://github.com/YoungLionOrganization/LeoMiniGames/issues/26) — [Architecture L306–L312](ARCHITECTURE.md#L306-L312)
-  - [ ] 5.2 Recover interrupted same-version reinstall — [#27](https://github.com/YoungLionOrganization/LeoMiniGames/issues/27) — [Architecture L314–L320](ARCHITECTURE.md#L314-L320)
+  - [ ] 5.1 Recover corrupt or missing installed index — `3ff4f146d1b85102b5757274d5da9daa24e09a62` · Debian 13, Qt 6.8.2 · `src/core/ModManager.cpp`, `tests/test_mod_recovery.cpp` · direct g++ build, `/tmp/r26/test /tmp/r35` passed, two offline packages recovered after missing, malformed and oversized index. CI pending — [#26](https://github.com/YoungLionOrganization/LeoMiniGames/issues/26) — [Architecture L306–L312](ARCHITECTURE.md#L306-L312)
+  - [ ] 5.2 Recover interrupted same-version reinstall — `3ff4f146d1b85102b5757274d5da9daa24e09a62` · Debian 13, Qt 6.8.2 · `src/core/ModManager.cpp`, `tests/test_mod_recovery.cpp` · direct g++ build, `/tmp/r26/test /tmp/r35` passed, restart snapshots before and after index commit selected the expected generation and rejected a digest mismatch. CI pending — [#27](https://github.com/YoungLionOrganization/LeoMiniGames/issues/27) — [Architecture L314–L320](ARCHITECTURE.md#L314-L320)
   - [ ] 5.3 Limit RCC expanded resource bytes — [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) — [Architecture L322–L328](ARCHITECTURE.md#L322-L328)
   - [ ] 5.4 Fuzz RCC and manifest inspection — [#63](https://github.com/YoungLionOrganization/LeoMiniGames/issues/63) — [Architecture L330–L336](ARCHITECTURE.md#L330-L336)
   - [ ] 5.5 Preserve previous RCC import on validation failure — [#64](https://github.com/YoungLionOrganization/LeoMiniGames/issues/64) — [Architecture L338–L344](ARCHITECTURE.md#L338-L344)
