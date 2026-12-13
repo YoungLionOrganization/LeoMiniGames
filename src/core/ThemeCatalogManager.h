@@ -67,6 +67,7 @@ public:
     int count() const;
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void cancelRefresh();
     Q_INVOKABLE void install(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE bool isInstalled(const QString &id) const;
@@ -82,6 +83,7 @@ signals:
     void themeRemoved(const QString &id);
 
 private:
+    void requestCatalogPage(const QString &catalogOrigin, const QUrl &base);
     struct Entry {
         QString id;
         QString name;

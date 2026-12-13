@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ThemeCatalogManager.h"
 #include "NetworkSafety.h"
+#include "CatalogPages.h"
 #include <QScopeGuard>
 #include <QTimer>
 
@@ -93,6 +94,7 @@ struct ThemeCatalogManager::Impl
 
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
+    CatalogPages pages;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
     QSet<QString> activeOperations;
 };
@@ -264,14 +266,25 @@ void ThemeCatalogManager::refresh()
 {
     if (m_loading || (m_impl && !m_impl->activeOperations.isEmpty()))
         return;
-    setError(QString{});
-    const QUrl catalogUrl(apiBaseUrl() + QStringLiteral("/themes?limit=100"));
-    if (!catalogUrl.userInfo().isEmpty() || !catalogUrl.isValid() || catalogUrl.scheme() != QStringLiteral("https") || catalogUrl.host().isEmpty()) {
-        setError(QStringLiteral("Theme catalog requires a valid HTTPS API base URL."));
+    const QString origin = apiBaseUrl();
+    const QUrl base(origin + QStringLiteral("/themes?limit=100"));
+    if (!base.userInfo().isEmpty() || !base.isValid() || base.scheme() != QStringLiteral("https") || base.host().isEmpty()) {
+        setError(tr("Catalog requires a valid HTTPS API base URL."));
         return;
     }
     setLoading(true);
-    QNetworkRequest request(catalogUrl);
+    setError(QString{});
+    requestCatalogPage(origin, base);
+}
+
+void ThemeCatalogManager::cancelRefresh()
+{
+    if (m_impl->pages.cancel()) setLoading(false);
+}
+
+void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &base)
+{
+    QNetworkRequest request(m_impl->pages.nextUrl(base));
     request.setRawHeader("Accept", "application/json");
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
@@ -279,9 +292,14 @@ void ThemeCatalogManager::refresh()
         QStringLiteral("LeoMiniGames/%1").arg(QCoreApplication::applicationVersion()));
     QNetworkReply *reply = m_impl->network->get(request);
     NetworkSafety::boundJsonReply(reply, kMaxThemeJsonBytes);
-    const QString catalogOrigin = apiBaseUrl();
-    connect(reply, &QNetworkReply::finished, this, [this, reply, catalogOrigin] {
-        auto loadingGuard = qScopeGuard([this] { setLoading(false); });
+    m_impl->pages.active = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, catalogOrigin, base] {
+        if (m_impl->pages.active != reply) { reply->deleteLater(); return; }
+        m_impl->pages.active.clear();
+        auto loadingGuard = qScopeGuard([this] {
+            m_impl->pages = CatalogPages{};
+            setLoading(false);
+        });
         if (apiBaseUrl() != catalogOrigin) { setError(tr("Catalog origin changed; refresh again.")); reply->deleteLater(); return; }
         std::unique_ptr<QNetworkReply, void(*)(QNetworkReply*)> guard(reply, [](QNetworkReply *r) { r->deleteLater(); });
         if (reply->error() != QNetworkReply::NoError) {
@@ -290,16 +308,28 @@ void ThemeCatalogManager::refresh()
         }
         const QByteArray payload = reply->readAll();
         if (payload.size() > kMaxThemeJsonBytes) { setError(QStringLiteral("Theme catalog response exceeds the 2 MiB safety limit.")); return; }
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+            setError(tr("Catalog page request failed."));
+            return;
+        }
         QJsonParseError parseError{};
         const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
         if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
             setError(QStringLiteral("Theme catalog returned invalid JSON."));
             return;
         }
-        if (!document.object().value(QStringLiteral("data")).isArray()) { setError(tr("Theme catalog data must be an array.")); return; }
-        QSet<QString> seenIds;
+        const auto result = m_impl->pages.append(document.object(), payload.size());
+        if (result == CatalogPages::Result::Invalid) {
+            setError(tr("Invalid or inconsistent catalog page. Refresh to try again."));
+            return;
+        }
+        if (result == CatalogPages::Result::More) {
+            loadingGuard.dismiss();
+            requestCatalogPage(catalogOrigin, base);
+            return;
+        }
+        const QJsonArray rows = m_impl->pages.rows;
         QList<Entry> fresh;
-        const QJsonArray rows = document.object().value(QStringLiteral("data")).toArray();
         fresh.reserve(rows.size());
         for (const QJsonValue &value : rows) {
             if (!value.isObject()) { setError(tr("Theme catalog contains an invalid entry.")); return; }
@@ -307,8 +337,6 @@ void ThemeCatalogManager::refresh()
             Entry entry;
             entry.id = object.value(QStringLiteral("id")).toString();
             if (!validId(entry.id)) { setError(tr("Theme catalog contains an invalid entry.")); return; }
-            if (seenIds.contains(entry.id)) { setError(tr("Theme catalog contains duplicate IDs.")); return; }
-            seenIds.insert(entry.id);
             entry.name = object.value(QStringLiteral("name")).toString(entry.id);
             entry.description = object.value(QStringLiteral("description")).toString();
             const bool authoritativeCatalog = isOfficialCatalogOrigin(catalogOrigin);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ModManager.h"
 #include "NetworkSafety.h"
+#include "CatalogPages.h"
 #include "PackagePaths.h"
 #include <QScopeGuard>
 #include "AppPaths.h"
@@ -142,6 +143,7 @@ struct ModManager::Impl
 
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
+    CatalogPages pages;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
 };
 
@@ -330,17 +332,25 @@ void ModManager::refresh()
             return;
     }
 
-    setError(QString{});
-    setLoading(true);
-
-    QUrl url(apiBaseUrl() + QStringLiteral("/mods?limit=100"));
-    if (!url.userInfo().isEmpty() || !url.isValid() || url.scheme() != QStringLiteral("https") || url.host().isEmpty() ||
-        !url.userInfo().isEmpty()) {
-        setLoading(false);
-        setError(tr("Mod catalog requires a valid HTTPS API base URL."));
+    const QString origin = apiBaseUrl();
+    const QUrl base(origin + QStringLiteral("/mods?limit=100"));
+    if (!base.userInfo().isEmpty() || !base.isValid() || base.scheme() != QStringLiteral("https") || base.host().isEmpty()) {
+        setError(tr("Catalog requires a valid HTTPS API base URL."));
         return;
     }
-    QNetworkRequest request(url);
+    setLoading(true);
+    setError(QString{});
+    requestCatalogPage(origin, base);
+}
+
+void ModManager::cancelRefresh()
+{
+    if (m_impl->pages.cancel()) setLoading(false);
+}
+
+void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &base)
+{
+    QNetworkRequest request(m_impl->pages.nextUrl(base));
     request.setRawHeader("Accept", "application/json");
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
@@ -349,9 +359,14 @@ void ModManager::refresh()
 
     QNetworkReply *reply = m_impl->network->get(request);
     NetworkSafety::boundJsonReply(reply, kMaxJsonResponseBytes);
-    const QString catalogOrigin = apiBaseUrl();
-    connect(reply, &QNetworkReply::finished, this, [this, reply, catalogOrigin] {
-        auto loadingGuard = qScopeGuard([this] { setLoading(false); });
+    m_impl->pages.active = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, catalogOrigin, base] {
+        if (m_impl->pages.active != reply) { reply->deleteLater(); return; }
+        m_impl->pages.active.clear();
+        auto loadingGuard = qScopeGuard([this] {
+            m_impl->pages = CatalogPages{};
+            setLoading(false);
+        });
         if (apiBaseUrl() != catalogOrigin) { setError(tr("Catalog origin changed; refresh again.")); reply->deleteLater(); return; }
         std::unique_ptr<QNetworkReply, void(*)(QNetworkReply*)> guard(
             reply, [](QNetworkReply *r) { r->deleteLater(); });
@@ -370,6 +385,10 @@ void ModManager::refresh()
 
         const QByteArray catalogPayload = reply->readAll();
         if (catalogPayload.size() > kMaxJsonResponseBytes) { setError(QStringLiteral("Catalog response exceeds the 2 MiB safety limit.")); return; }
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+            setError(tr("Catalog page request failed."));
+            return;
+        }
         QJsonParseError parseError;
         const QJsonDocument document = QJsonDocument::fromJson(catalogPayload, &parseError);
         if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
@@ -377,9 +396,17 @@ void ModManager::refresh()
             return;
         }
 
-        if (!document.object().value(QStringLiteral("data")).isArray()) { setError(tr("Catalog data must be an array.")); return; }
-        QSet<QString> seenIds;
-        const QJsonArray dataArray = document.object().value(QStringLiteral("data")).toArray();
+        const auto result = m_impl->pages.append(document.object(), catalogPayload.size());
+        if (result == CatalogPages::Result::Invalid) {
+            setError(tr("Invalid or inconsistent catalog page. Refresh to try again."));
+            return;
+        }
+        if (result == CatalogPages::Result::More) {
+            loadingGuard.dismiss();
+            requestCatalogPage(catalogOrigin, base);
+            return;
+        }
+        const QJsonArray dataArray = m_impl->pages.rows;
         QHash<QString, Entry> installed;
         for (const Entry &entry : std::as_const(m_entries)) {
             if (entry.installed)
@@ -396,8 +423,6 @@ void ModManager::refresh()
             entry.id = object.value(QStringLiteral("id")).toString();
             if (!validId(entry.id)) { setError(tr("Catalog contains an invalid entry.")); return; }
 
-            if (seenIds.contains(entry.id)) { setError(tr("Catalog contains duplicate IDs.")); return; }
-            seenIds.insert(entry.id);
             entry.inCatalog = true;
             entry.name = object.value(QStringLiteral("name")).toString(entry.id);
             entry.localizedName = object.value(QStringLiteral("localized_name")).toString(entry.name);
@@ -488,7 +513,8 @@ void ModManager::refresh()
             fresh.append(entry);
         }
 
-        for (Entry local : installed) {
+        for (Entry local : std::as_const(m_entries)) {
+            if (!installed.contains(local.id)) continue;
             local.inCatalog = false;
             fresh.append(local);
         }

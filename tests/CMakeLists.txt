@@ -70,6 +70,10 @@ target_link_libraries(test_input_reentrancy PRIVATE lmg_core)
 add_test(NAME input_reentrancy COMMAND test_input_reentrancy)
 set_tests_properties(input_reentrancy PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
+add_executable(test_catalog_pages test_catalog_pages.cpp)
+target_link_libraries(test_catalog_pages PRIVATE lmg_core)
+add_test(NAME catalog_pages COMMAND test_catalog_pages)
+
 add_executable(test_catalog_tickets test_catalog_tickets.cpp)
 target_link_libraries(test_catalog_tickets PRIVATE lmg_core)
 add_test(NAME catalog_tickets COMMAND test_catalog_tickets)

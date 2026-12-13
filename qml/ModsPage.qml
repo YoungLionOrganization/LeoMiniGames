@@ -5,6 +5,7 @@ import QtQuick.Controls
 Item {
     id: root
     signal backRequested()
+    StackView.onRemoved: Mods.cancelRefresh()
     signal launchRequested(string id)
     property int activeTab: 0
 

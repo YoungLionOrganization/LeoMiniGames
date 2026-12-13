@@ -51,6 +51,7 @@ public:
     void setReservedGameIds(const QSet<QString> &ids);
     void setActiveGameId(const QString &id) { m_activeGameId = id; }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void cancelRefresh();
     Q_INVOKABLE void install(const QString &id);
     Q_INVOKABLE void uninstall(const QString &id);
     Q_INVOKABLE bool isInstalled(const QString &id) const;
@@ -69,6 +70,7 @@ signals:
     void modInstalled(const QString &id); void modUninstalled(const QString &id);
 
 private:
+    void requestCatalogPage(const QString &catalogOrigin, const QUrl &base);
     struct Entry {
         QString id, name, localizedName, description, author, version, category, icon, iconUrl, sha256;
         QString packageFormat = QStringLiteral("rcc-v1");
