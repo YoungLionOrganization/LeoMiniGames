@@ -225,7 +225,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.3 Enforce aggregate save quotas
 
-**Contract:** Enforce aggregate save quotas. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** GameSave serializes local mutations under the host storage lock and checks per-game slot count and peak staged bytes before backup rotation, primary commit or restore. See docs/SAVE_SYSTEM.md for defaults and recovery.
 
 **Acceptance:** Bound slots, primary/backup and staged bytes per game; preflight before mutation and ensure concurrent operations cannot exceed budget.
 
