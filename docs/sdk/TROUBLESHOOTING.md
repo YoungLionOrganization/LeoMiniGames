@@ -28,3 +28,7 @@ ctest --test-dir build -R sdk_examples --output-on-failure
 The SDK CTest builds/mounts the actual examples, invokes their lifecycle/action/save paths and checks legacy loading/theme application. Configure with BUILD_TESTING=ON and build first. Source validation is not publisher approval or an on-device smoke test.
 
 Before submitting a package, verify fresh start, save/reopen, previous schema fixtures, pause/background/resume/close, keyboard/touch parity, theme/language live update, missing optional audio/haptics, offline behavior, portrait/short landscape, large fonts and actual target devices. Supply icon/license/source metadata, package SHA-256 and a truthful capability/locale list. Theme packages need separate id/version/theme API, data-only resources and fallback/readability checks. Keep production release/platform QA records separate from these example tests.
+
+### Missing warnings after leaving a game
+
+Only the current external QML engine can add warnings to its session. Unloading a game stops warning collection before deferred object destruction. Relaunching the same game starts a fresh session. Capture the relevant warning before switching games. The launcher continues to collect host engine warnings.
