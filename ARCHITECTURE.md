@@ -88,7 +88,7 @@ A single registry presents built-in, legacy, modern and trusted-native games; ca
 
 ### 1.5 Consume bounded catalog pagination
 
-**Contract:** Consume bounded catalog pagination. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Stage numbered mod and theme pages in provider order. Limit a refresh to 20 pages, 2,000 unique entries and 8 MiB total. Preserve the last complete model on failure or cancellation.
 
 **Acceptance:** Follow validated cursors with cancellation, deduplication, cycle/page limits and stable sorting; page two becomes discoverable without stale results.
 
