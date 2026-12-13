@@ -5,6 +5,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDebug>
@@ -52,8 +53,15 @@ QtObject {
     engine.rootContext()->setContextProperty("Constants",fixture.get());
     engine.rootContext()->setContextProperty("GameInput",&input);
     QQmlComponent component(&engine,QUrl::fromLocalFile(dir.filePath("Harness.qml")));
+    QQuickWindow window;
     std::unique_ptr<QObject> joystick(component.create());
-    if (!joystick) { qWarning()<<component.errors(); return 6; }
+    auto *item = qobject_cast<QQuickItem *>(joystick.get());
+    if (!item) { qWarning()<<component.errors(); return 6; }
+    // Effective visibility needs a visual parent after hiding and showing the item.
+    item->setParentItem(window.contentItem());
+    window.resize(100, 100);
+    window.show();
+    app.processEvents();
     const auto check=[](bool ok,const char *message) {
         if (!ok) qCritical("FAIL: %s",message);
         return ok;
