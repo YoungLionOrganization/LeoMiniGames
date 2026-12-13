@@ -170,7 +170,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 12.0 Developer Lab, diagnostics and identity — [Architecture L783–L787](ARCHITECTURE.md#L783-L787)
   - [ ] 12.1 Expire and revalidate developer authentication — [#95](https://github.com/YoungLionOrganization/LeoMiniGames/issues/95) — [Architecture L789–L795](ARCHITECTURE.md#L789-L795)
   - [ ] 12.2 Prevent deferred RCC cleanup from retiring new import — [#29](https://github.com/YoungLionOrganization/LeoMiniGames/issues/29) — [Architecture L797–L803](ARCHITECTURE.md#L797-L803)
-  - [ ] 12.3 Isolate diagnostics by engine generation — [#50](https://github.com/YoungLionOrganization/LeoMiniGames/issues/50) — [Architecture L805–L811](ARCHITECTURE.md#L805-L811)
+  - [ ] 12.3 Isolate diagnostics by engine generation — `8d7eafa89367704837185774347f57d2744a74ff` · Debian 13 / Qt 6.8.2 · src/core/PluginDiagnostics.cpp · direct g++ build /tmp/diag-test from tests/test_diagnostics_session.cpp passed delayed, reentrant, unload, host and same-ID checks. — [#50](https://github.com/YoungLionOrganization/LeoMiniGames/issues/50) — [Architecture L805–L811](ARCHITECTURE.md#L805-L811)
   - [ ] 12.4 Bound diagnostic bytes and redact private fields — [#51](https://github.com/YoungLionOrganization/LeoMiniGames/issues/51) — [Architecture L813–L819](ARCHITECTURE.md#L813-L819)
   - [ ] 12.5 Rate-limit GUI-thread diagnostic writes — [#52](https://github.com/YoungLionOrganization/LeoMiniGames/issues/52) — [Architecture L821–L827](ARCHITECTURE.md#L821-L827)
   - [ ] 12.6 Deliver opt-in crash/feedback flow — [Architecture L829–L833](ARCHITECTURE.md#L829-L833)
