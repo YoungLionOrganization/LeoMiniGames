@@ -4,7 +4,7 @@ GameSettings holds preferences under `games/<id>/settings/...`. Progress belongs
 
 Keys use letters/digits/underscore/dot/hyphen with optional slash-separated segments. Invalid keys do not escape the namespace. Missing or empty `settings_schema` selects legacy mode. Otherwise each key needs a rule. Existing flat declarations use version 1. Optionally include `"$schema": {"version": 1}` alongside the rules. Unknown versions reject writes.
 
-Use `bool` or `boolean`, `string`, `enum` with a `values` array of strings, booleans or numbers, `integer` or `int`, and `number`. Numeric values must be finite and respect inclusive `minimum` and `maximum` (also `min` and `max`). A declared `default` must pass the same checks. A schema violation emits `schemaRejected(key)`, preserves storage and suppresses `valueChanged`. Reads retain the explicit fallback contract. Supply defaults in your game:
+Use `bool` or `boolean`, `string`, `enum` with a `values` array of strings, booleans or numbers, `integer` or `int`, and `number`. Numeric values must be finite and respect inclusive `minimum` and `maximum` (also `min` and `max`). A declared `default` must pass the same checks. A schema violation emits `writeRejected(key, reason)`, preserves storage and suppresses `valueChanged`. Reads retain the explicit fallback contract. Supply defaults in your game:
 
 ```qml
 property int settingsRevision: 0

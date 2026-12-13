@@ -23,7 +23,7 @@ int main(int argc, char **argv)
         GameSettings game(&settings);
         game.activate("fixture", schema);
         int changes = 0, rejected = 0;
-        QObject::connect(&game, &GameSettings::schemaRejected, [&]{ ++rejected; });
+        QObject::connect(&game, &GameSettings::writeRejected, [&]{ ++rejected; });
         QObject::connect(&game, &GameSettings::valueChanged, [&]{ ++changes; });
         game.setValue("difficulty", "hard");
         game.setValue("hints", true);
