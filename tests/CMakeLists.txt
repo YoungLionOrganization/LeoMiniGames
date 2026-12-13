@@ -61,6 +61,10 @@ add_executable(test_catalog_tickets test_catalog_tickets.cpp)
 target_link_libraries(test_catalog_tickets PRIVATE lmg_core)
 add_test(NAME catalog_tickets COMMAND test_catalog_tickets)
 
+add_executable(test_diagnostics_rate test_diagnostics_rate.cpp)
+target_link_libraries(test_diagnostics_rate PRIVATE lmg_core)
+add_test(NAME diagnostics_rate COMMAND test_diagnostics_rate)
+
 add_executable(test_diagnostics_session test_diagnostics_session.cpp)
 target_link_libraries(test_diagnostics_session PRIVATE lmg_core)
 add_test(NAME diagnostics_session COMMAND test_diagnostics_session)

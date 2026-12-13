@@ -13,3 +13,7 @@ Signed counter arithmetic saturates at 64-bit limits. A rejected metric insertio
 Haptics.available, light(), medium(), heavy(), pulse("light"|"medium"|"heavy"). Android has the vibration implementation; unsupported platforms are no-op. Check available when useful, and keep haptics optional rather than blocking gameplay.
 
 GameLogger.log(level,message[,source[,line]]) and lastError. Suggested levels are debug/info/warning/error. QML engine warnings are also captured by the host. The external facade cannot export arbitrary files; use Developer Lab's host diagnostics. Do not log credentials or assume a missing physical output device is a save failure.
+
+Host diagnostics coalesce consecutive matches by session, level, message, source and line after redaction. Each batch accepts up to 64 records and 256 KiB of UTF-8 log lines. Repeats and overflow increment the host's lifetime `suppressedCount` without emitting another diagnostic or updating `lastError`. Clearing the visible history leaves the counter and pending writes intact.
+
+A 100 ms timer hands the batch to one background writer and signals counter changes once per affected batch. While a write is running, the host keeps at most one pending batch. The local log includes a suppression summary. Normal shutdown waits for the writer and drains the pending batch. File output is best effort and a crash can lose buffered messages.

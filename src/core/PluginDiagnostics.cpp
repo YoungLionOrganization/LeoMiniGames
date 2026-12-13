@@ -51,11 +51,66 @@ qint64 recordBytes(const QVariant &record)
 {
     return QJsonDocument::fromVariant(record).toJson(QJsonDocument::Compact).size();
 }
+void appendBatch(const QByteArray &batch)
+{
+    const QString root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (root.isEmpty() || !QDir(root).mkpath(QStringLiteral("logs"))) return;
+    const QString path = root + QStringLiteral("/logs/plugins.log");
+    if (QFileInfo(path).size() + batch.size() > kLogLimit) {
+        QFile::remove(path + QStringLiteral(".2"));
+        QFile::rename(path + QStringLiteral(".1"), path + QStringLiteral(".2"));
+        if (!QFile::rename(path, path + QStringLiteral(".1"))) return;
+    }
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Append)) file.write(batch);
 }
-PluginDiagnostics::PluginDiagnostics(QObject *parent):QObject(parent){}
+}
+
+PluginDiagnostics::PluginDiagnostics(QObject *parent) : QObject(parent)
+{
+    m_writer.setMaxThreadCount(1);
+    m_flush.setInterval(100);
+    m_flush.setSingleShot(true);
+    connect(&m_flush, &QTimer::timeout, this, &PluginDiagnostics::flush);
+}
+
+PluginDiagnostics::~PluginDiagnostics()
+{
+    m_flush.stop();
+    m_writer.waitForDone();
+    if (!m_batch.isEmpty() || m_pendingSuppressed) appendBatch(takeBatch());
+}
+
+QByteArray PluginDiagnostics::takeBatch()
+{
+    if (m_pendingSuppressed) {
+        m_batch += "diagnostics suppressed=" + QByteArray::number(m_pendingSuppressed) + '\n';
+        m_pendingSuppressed = 0;
+    }
+    m_batchRecords = 0;
+    QByteArray batch;
+    batch.swap(m_batch);
+    return batch;
+}
+
+void PluginDiagnostics::flush()
+{
+    // Keep one bounded pending batch while the previous write is in flight.
+    if (m_writer.activeThreadCount()) {
+        m_flush.start();
+        return;
+    }
+    const bool report = m_pendingSuppressed != 0;
+    m_writer.start([batch = takeBatch()] { appendBatch(batch); });
+    if (report) emit suppressedCountChanged();
+}
+
+void PluginDiagnostics::suppress()
+{
+    ++m_pendingSuppressed;
+    ++m_suppressed;
+}
 QString PluginDiagnostics::lastError() const{return m_lastError;} QVariantList PluginDiagnostics::records() const{return m_records;} int PluginDiagnostics::count() const{return m_records.size();}
-QString PluginDiagnostics::logPath() const{const QString d=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)+QStringLiteral("/logs");QDir().mkpath(d);return d+QStringLiteral("/plugins.log");}
-void PluginDiagnostics::rotateIfNeeded() const{const QString p=logPath();QFileInfo i(p);if(i.exists()&&i.size()>kLogLimit){QFile::remove(p+QStringLiteral(".2"));QFile::rename(p+QStringLiteral(".1"),p+QStringLiteral(".2"));QFile::rename(p,p+QStringLiteral(".1"));}}
 QString PluginDiagnostics::suggestionFor(const QString&m)const{const QString v=m.toLower();if(v.contains(QStringLiteral("binding loop")))return QStringLiteral("Break the circular QML binding and store one side as explicit state.");if(v.contains(QStringLiteral("undefined")))return QStringLiteral("Guard the value and provide a typed default before assigning it.");if(v.contains(QStringLiteral("no such file"))||v.contains(QStringLiteral("not found")))return QStringLiteral("Check the RCC prefix, alias and case-sensitive resource path.");if(v.contains(QStringLiteral("audio"))||v.contains(QStringLiteral("decode")))return QStringLiteral("Use a named effect or a valid local qrc:/ URL and capability-probe audio.");return QString{};}
 void PluginDiagnostics::attach(QQmlApplicationEngine *engine)
 {
@@ -108,11 +163,46 @@ void PluginDiagnostics::activate(const QString &gameId, const QString &version, 
 void PluginDiagnostics::log(const QString &level,const QString &message){log(level,message,QString{},0);} void PluginDiagnostics::log(const QString &level,const QString &message,const QString &source){log(level,message,source,0);}
 void PluginDiagnostics::log(const QString &level,const QString &message,const QString &source,int line)
 {
+    if (m_batchRecords >= 64) {
+        suppress();
+        return;
+    }
+    // Compare only against already redacted data. Never cache raw credentials.
+    const auto duplicate = [&](const QString &severity, const QString &body, const QString &file) {
+        if (!m_batchRecords || m_lastRecordGeneration != m_generation || m_records.isEmpty())
+            return false;
+        const auto last = m_records.constLast().toMap();
+        return last.value(QStringLiteral("severity")) == severity
+            && last.value(QStringLiteral("file")) == file
+            && last.value(QStringLiteral("line")) == line
+            && last.value(QStringLiteral("message")) == body;
+    };
+    if (duplicate(level, message, source)) {
+        suppress();
+        return;
+    }
     const QString safeMessage=safeField(message,kMessageChars);
     if(safeMessage.trimmed().isEmpty())return;
     const QString timestamp=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     const QString normalizedLevel=safeField(level,kFieldChars).trimmed().toLower();
     const QString safeSource=safeField(source,kFieldChars);
+    if ((level != normalizedLevel || message != safeMessage || source != safeSource)
+        && duplicate(normalizedLevel, safeMessage, safeSource)) {
+        suppress();
+        return;
+    }
+    if (!m_flush.isActive()) m_flush.start();
+    const QString text = QStringLiteral("%1 [%2] game=%3 version=%4 type=%5 source=%6:%7 %8")
+        .arg(timestamp, normalizedLevel, m_gameId, m_version, m_source, safeSource).arg(line).arg(safeMessage);
+    const QByteArray encoded = text.toUtf8();
+    if (m_batch.size() + encoded.size() + 1 > 256 * 1024) {
+        suppress();
+        return;
+    }
+    m_batch += encoded;
+    m_batch += '\n';
+    ++m_batchRecords;
+    m_lastRecordGeneration = m_generation;
     const QVariantMap record{{QStringLiteral("timestamp"),timestamp},{QStringLiteral("severity"),normalizedLevel},{QStringLiteral("gameId"),m_gameId},{QStringLiteral("version"),m_version},{QStringLiteral("runtimeSource"),m_source},{QStringLiteral("file"),safeSource},{QStringLiteral("line"),line},{QStringLiteral("message"),safeMessage},{QStringLiteral("suggestion"),suggestionFor(safeMessage)}};
     m_records.append(record);
     m_recordBytes+=recordBytes(record)+1;
@@ -123,12 +213,6 @@ void PluginDiagnostics::log(const QString &level,const QString &message,const QS
     const auto generation = m_generation;
     emit recordsChanged();
     if (generation != m_generation) return;
-    const QString text=QStringLiteral("%1 [%2] game=%3 version=%4 type=%5 source=%6:%7 %8").arg(timestamp,normalizedLevel,m_gameId,m_version,m_source,safeSource).arg(line).arg(safeMessage);
-    rotateIfNeeded();
-    QFile f(logPath());
-    if(f.open(QIODevice::WriteOnly|QIODevice::Append|QIODevice::Text)){
-        QTextStream out(&f);out<<text<<'\n';
-    }
     if(normalizedLevel==QStringLiteral("error")||normalizedLevel==QStringLiteral("qml")){
         if(m_lastError!=safeMessage){m_lastError=safeMessage;emit lastErrorChanged();}
     }

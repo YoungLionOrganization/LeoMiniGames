@@ -820,7 +820,7 @@ Developer authorization is a scoped, expiring server-backed session, not a perma
 
 ### 12.5 Rate-limit GUI-thread diagnostic writes
 
-**Contract:** Rate-limit GUI-thread diagnostic writes. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Coalesce consecutive matching diagnostics within a session and batch. Queue up to 64 records or 256 KiB of UTF-8 payload per batch. A 100 ms timer dispatches to one background writer with at most one pending batch. Report suppression totals and drain on normal shutdown.
 
 **Acceptance:** Batch bounded writes off hot path where safe; coalesce repeated warnings and report dropped counts; preserve shutdown flush.
 
