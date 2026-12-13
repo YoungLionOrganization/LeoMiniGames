@@ -263,7 +263,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.8 Bound per-game settings storage
 
-**Contract:** Check GameSettings keys, values and aggregate namespace usage before writing. See docs/sdk/SETTINGS_API.md for the logical budget and recovery.
+**Contract:** Check GameSettings keys, values and aggregate namespace usage before writing. See docs/sdk/SETTINGS_API.md for the logical budget and recovery. **Evidence:** `83b9158b657c9e8b582159c1b884332f63dfa30e` · Debian 13 / Qt 6.8.2 · src/core/SettingsManager.cpp · direct g++ build /tmp/settings_quota from tests/test_settings_quota.cpp passed limits, replacement and isolation checks.
 
 **Acceptance:** Limit key count, key length, value complexity and total bytes; isolate games and handle malformed stored values.
 
