@@ -1,6 +1,10 @@
 # Save System
 
-Save state is separate from QSettings. Each game is sandboxed under `saves/<gameId>/` and slot names are restricted tokens.
+Save state is separate from QSettings. Each game stores files under `saves/<gameId>/`. Game IDs and slot names use 1–64 ASCII letters, digits, underscores, hyphens or dots. A trailing dot and Windows device names such as `CON`, `NUL`, `COM1` and `LPT1` are rejected even before an extension.
+
+An existing mixed-case slot keeps its exact spelling. Use that spelling on every platform. A second spelling differing only in case is rejected, including backup-only collisions. Unambiguous portable saves need no conversion. The host refuses ambiguous pairs and linked files or directories without deleting or renaming data. To recover conflicting legacy slots, close the launcher, back up the directory and give each primary and its matching backup a distinct portable stem. Preserve the game ID in the save header.
+
+The host trusts its application data directory. Filesystem checks assume no concurrent external writer replacing paths during a file operation.
 
 `.lmgsave` layout:
 

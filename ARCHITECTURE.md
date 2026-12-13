@@ -217,7 +217,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.2 Confine portable save slot identity
 
-**Contract:** Confine portable save slot identity. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Treat ASCII case variants as a single portable identity and retain exact legacy spelling. Reject ambiguous siblings, device names and redirected save roots, game directories or slot files. See docs/SAVE_SYSTEM.md for recovery.
 
 **Acceptance:** Define canonical case and reserved-name rules across OSes; reject separators, traversal, symlinks and collisions before access; existing valid slots migrate safely.
 

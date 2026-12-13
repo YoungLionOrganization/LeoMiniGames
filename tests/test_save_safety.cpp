@@ -181,6 +181,66 @@ int main(int argc, char **argv) {
     GameSave backupOnlyRecovery(&paths); backupOnlyRecovery.activate("backup_only_game", "2.0.0", 2);
     check(backupOnlyRecovery.load() && backupOnlyRecovery.get("coins").toInt()==30, "backup-only data loads at compatible schema");
     check(backupOnlyRecovery.forceSave() && bytes(backupOnlyPath+".bak")==onlyBackup, "loaded backup-only data repairs primary safely");
+    GameSave portable(&paths);
+    portable.activate("portable", "1", 1);
+    portable.set("score", 7);
+    check(portable.save("RoundOne"), "mixed case legacy slot");
+    check(portable.listSlots() == QStringList{"RoundOne"}, "list preserves spelling");
+    check(!portable.createSlot("roundone") && !portable.save("ROUNDONE")
+          && !portable.deleteSlot("roundone"), "case aliases rejected before mutation");
+    check(portable.load("RoundOne") && portable.get("score") == 7, "exact legacy name still usable");
+    for (const QString &bad : QStringList{"NUL", "con.old", "CoM1", "lpt9", "name.", "a\\b"})
+        check(!portable.createSlot(bad), "reject nonportable slot");
+    const QString base = paths.saves() + "/portable/";
+    if (QFile::copy(base + "RoundOne.lmgsave", base + "roundone.lmgsave")) {
+        check(!portable.load("RoundOne") && !portable.save("roundone")
+              && portable.listSlots().isEmpty(), "ambiguous legacy names quarantined");
+        check(QFile::remove(base + "roundone.lmgsave"), "clear collision fixture");
+    }
+    portable.activate("PORTABLE", "1", 1);
+    check(!portable.createSlot("different"), "reject game directory aliases");
+#ifdef Q_OS_WIN
+    const QString targetDir = QDir::toNativeSeparators(dir.filePath("outside"));
+    check(QDir().mkdir(targetDir), "outside directory");
+    const QString linkDir = QDir::toNativeSeparators(paths.saves() + "/linked");
+    DWORD flags = SYMBOLIC_LINK_FLAG_DIRECTORY;
+#ifdef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+    flags |= SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+#endif
+    if (CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(linkDir.utf16()),
+                            reinterpret_cast<LPCWSTR>(targetDir.utf16()), flags)) {
+        portable.activate("linked", "1", 1);
+        check(!portable.createSlot("new") && !QFile::exists(QDir(targetDir).filePath("new.lmgsave")),
+              "Windows directory link rejected");
+    } else {
+        qWarning() << "Directory link fixture unavailable:" << GetLastError();
+    }
+#else
+    const QString outside = dir.filePath("unrelated");
+    check(QDir().mkdir(outside), "outside directory");
+    const QString target = outside + "/outside.lmgsave";
+    check(QFile::copy(base + "RoundOne.lmgsave", target), "unrelated legacy bytes");
+    const auto originalOutside = bytes(target);
+    portable.activate("portable", "1", 1);
+    check(QFile::link(target, base + "link.lmgsave"), "primary link");
+    check(!portable.load("link") && !portable.save("link") && !portable.deleteSlot("link"),
+          "reject linked primary");
+    check(QFile::link(target, base + "RoundOne.lmgsave.bak"), "backup link");
+    portable.set("score", 8);
+    check(!portable.restoreBackup("RoundOne") && !portable.save("RoundOne"), "reject linked backup");
+    check(portable.listSlots().isEmpty(), "linked backup suppresses unsafe listing");
+    check(QFile::link(outside, paths.saves() + "/linked"), "game directory link");
+    portable.activate("linked", "1", 1);
+    check(!portable.createSlot("new") && !portable.deleteSlot("outside")
+          && !QFile::exists(outside + "/new.lmgsave") && bytes(target) == originalOutside,
+          "linked directory cannot redirect writes or deletes");
+    AppPaths isolated(dir.filePath("isolated"), dir.filePath("isolated_cache"));
+    const QString rootPath = isolated.saves();
+    check(QDir().rmdir(rootPath) && QFile::link(outside, rootPath), "save root link");
+    GameSave linkedRoot(&isolated);
+    linkedRoot.activate("foreign", "1", 1);
+    check(!linkedRoot.save() && !QFile::exists(outside + "/foreign"), "reject linked save root");
+#endif
     GameSave deleted(&paths); deleted.activate("delete_game", "1.0.0", 1);
     deleted.set("score", 3); check(deleted.save(), "delete fixture seeded");
     const QString deletePath=paths.saves()+"/delete_game/autosave.lmgsave";

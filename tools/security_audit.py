@@ -36,7 +36,7 @@ must('src/core/GameLifecycle.cpp','readyForCheckpoint(gameSave)','gameSave.force
 must('src/core/PluginManager.cpp','kMaxTrustSnapshotBytes','kMaxNativePluginBytes','!defined(Q_OS_IOS)')
 must('src/core/GameStats.cpp','kMaxStatsBytes','kMaxStatsEntries','safeMetricName')
 must('src/core/Achievements.cpp','kMaxAchievementBytes','kMaxAchievementEntries','safeAchievementId')
-must('src/core/GameSave.cpp','return dir.isEmpty()?QString{}','if(dirPath.isEmpty())return out')
+must('src/core/GameSave.cpp','!safeToken(m_gameId)','child.isSymLink()','child.isJunction()','PackagePaths::inside','if (base.isEmpty()) return QString{};','if (base.isEmpty()) return QStringList{};')
 
 # Raw developer secrets must not be stored in settings/files by DeveloperManager.
 dev=read('src/core/DeveloperManager.cpp')
