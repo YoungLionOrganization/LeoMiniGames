@@ -7,6 +7,8 @@
 #include <QJSEngine>
 #include <QDebug>
 #include <functional>
+#include <thread>
+#include <atomic>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -268,6 +270,19 @@ int main(int argc, char **argv) {
     limited.setStorageLimits(1, 4096);
     check(!limited.createSlot("another"), "orphan backup occupies a slot");
     check(limited.restoreBackup("overflow"), "restore fits same slot after increasing budget");
+    std::atomic<int> created{0};
+    auto create = [&](const QString &slot) {
+        AppPaths local(dir.path()+"/data", dir.path()+"/cache");
+        GameSave writer(&local);
+        writer.activate("parallel", "1", 1);
+        writer.setStorageLimits(1, 4096);
+        if (writer.createSlot(slot)) ++created;
+    };
+    std::thread first(create, QStringLiteral("one")), second(create, QStringLiteral("two"));
+    first.join();
+    second.join();
+    limited.activate("parallel", "1", 1);
+    check(created == 1 && limited.listSlots().size() == 1, "concurrent writers share quota");
     qInfo()<<"PASS:"<<count<<"save assertions";
 }
 #include "test_save_safety.moc"
