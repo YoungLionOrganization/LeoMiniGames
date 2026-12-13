@@ -11,7 +11,20 @@
 #include <QResource>
 
 namespace {
-constexpr qint64 kMaxManifestBytes = 1024 * 1024;
+constexpr qint64 kMiB = 1024 * 1024;
+constexpr qint64 kMaxManifestBytes = kMiB;
+constexpr qint64 kMaxPackageBytes = 64 * kMiB;
+constexpr qint64 kMaxExpandedBytes = 128 * kMiB;
+
+qint64 expandedLimit(const QString &relative)
+{
+    const QFileInfo file(relative);
+    if (file.fileName() == QStringLiteral("manifest.json")) return kMaxManifestBytes;
+    const QString ext = file.suffix().toLower();
+    if (ext == QStringLiteral("qml") || ext == QStringLiteral("js") || ext == QStringLiteral("mjs"))
+        return 4 * kMiB;
+    return 32 * kMiB;
+}
 
 QString probeRootFor(const QString &path)
 {
@@ -61,6 +74,7 @@ RccPackageInspection RccPackageInspector::inspect(const QString &rccFile, const 
     RccPackageInspection result;
     const QFileInfo info(rccFile);
     if (!info.isFile()) { result.error = QStringLiteral("RCC package does not exist."); return result; }
+    if (info.size() > kMaxPackageBytes) { result.error = QStringLiteral("RCC exceeds 64 MiB."); return result; }
     if (!expectedId.isEmpty() && !validId(expectedId)) { result.error = QStringLiteral("Expected package id is invalid."); return result; }
     if (!expectedEntry.isEmpty() && !safeRelativePath(expectedEntry)) { result.error = QStringLiteral("Expected entry path is unsafe."); return result; }
 
@@ -69,11 +83,36 @@ RccPackageInspection RccPackageInspector::inspect(const QString &rccFile, const 
     struct Guard { QString file, root; ~Guard() { QResource::unregisterResource(file, root); } } guard{info.absoluteFilePath(), probeRoot};
 
     const QString probeUrl = QStringLiteral(":") + probeRoot;
-    QDirIterator it(probeUrl, QDir::Files, QDirIterator::Subdirectories);
+    qint64 storedRemaining = kMaxPackageBytes;
+    qint64 expandedRemaining = kMaxExpandedBytes;
+    QDirIterator it(probeUrl, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
     while (it.hasNext()) {
-        const QString relative = stripProbe(it.next(), probeRoot);
-        if (!relative.isEmpty()) result.resources.append(relative);
-        if (result.resources.size() > 10000) { result.error = QStringLiteral("RCC contains too many resources."); return result; }
+        const QString path = it.next();
+        const QString relative = stripProbe(path, probeRoot);
+        if (relative.isEmpty() || relative.count(QLatin1Char('/')) > 32) {
+            result.error = QStringLiteral("RCC path is invalid or too deeply nested.");
+            return result;
+        }
+        if (it.fileInfo().isDir()) continue;
+        if (result.resources.size() >= 10000) {
+            result.error = QStringLiteral("RCC contains too many resources.");
+            return result;
+        }
+        // Read sizes from Qt metadata before opening or decompressing any resource.
+        const QResource resource(path);
+        const qint64 stored = resource.size();
+        const qint64 expanded = resource.uncompressedSize();
+        if (!resource.isValid() || stored < 0 || expanded < 0 || expanded > expandedLimit(relative)) {
+            result.error = QStringLiteral("RCC resource size is invalid or exceeds its limit.");
+            return result;
+        }
+        if (stored > storedRemaining || expanded > expandedRemaining) {
+            result.error = QStringLiteral("RCC aggregate resource budget exceeded.");
+            return result;
+        }
+        storedRemaining -= stored;
+        expandedRemaining -= expanded;
+        result.resources.append(relative);
     }
     if (result.resources.isEmpty()) { result.error = QStringLiteral("RCC package contains no files."); return result; }
 

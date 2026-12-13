@@ -116,6 +116,10 @@ target_link_libraries(test_rcc_compat PRIVATE Qt6::Core)
 add_dependencies(test_rcc_compat compat_rcc_fixtures)
 add_test(NAME rcc_backward_compat COMMAND test_rcc_compat ${COMPAT_RCC_DIR})
 
+add_executable(test_rcc_budget test_rcc_budget.cpp)
+target_link_libraries(test_rcc_budget PRIVATE lmg_core)
+add_test(NAME rcc_budget COMMAND test_rcc_budget $<TARGET_FILE:Qt6::rcc>)
+
 add_executable(test_save_safety test_save_safety.cpp
     ${CMAKE_SOURCE_DIR}/src/core/GameSave.cpp ${CMAKE_SOURCE_DIR}/src/core/GameSave.h
     ${CMAKE_SOURCE_DIR}/src/core/AppPaths.cpp ${CMAKE_SOURCE_DIR}/src/core/AppPaths.h)

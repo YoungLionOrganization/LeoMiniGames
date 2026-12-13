@@ -33,3 +33,19 @@ Modern API 0.7 also uses api_version, min_api_version and required_capabilities;
 A manifest may describe a requested `plugin_level`, but it cannot prove publisher verification, review, native trust or Level 3 authorization. RCC metadata is clamped to Level 1/2. Level 3 is established only by trusted catalog/client metadata and native trust policy.
 
 Built-in and loaded native games reserve their IDs. A catalog RCC with a reserved ID cannot install or update. If a previously installed mod conflicts, close the game and use **Mods → Installed → Remove** to remove the RCC. The built-in or native game keeps its ID. Choose a distinct manifest and catalog ID before redistributing the mod.
+
+## Resource budgets
+
+The inspector checks file size before temporary registration. It then uses Qt resource metadata to check each file before reading the manifest or mounting the game. Invalid or unknown sizes fail validation.
+
+| Scope | Maximum |
+| --- | ---: |
+| RCC file and total stored resource data | 64 MiB each |
+| Total expanded resource data | 128 MiB |
+| Each manifest.json | 1 MiB |
+| Each QML, JS or MJS file | 4 MiB |
+| Each other file | 32 MiB |
+| Files | 10,000 |
+| Directory levels per file | 32 |
+
+These limits apply to installed games and Developer Lab imports. Count each exposed resource path, including aliases. Decoded image and audio memory depends on the media format and runtime.
