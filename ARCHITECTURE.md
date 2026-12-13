@@ -271,7 +271,7 @@ Game identity owns saves/settings/stats independently. The documented LMGSAVE CB
 
 ### 4.9 Report durable settings commit failures
 
-**Contract:** SettingsManager checks sync status and restores cached preferences on failure. GameSettings signals failed writes and the host preferences screen displays a localized storage error. See docs/SETTINGS_SYSTEM.md.
+**Contract:** SettingsManager checks sync status and restores cached preferences on failure. GameSettings signals failed writes and the host preferences screen displays a localized storage error. See docs/SETTINGS_SYSTEM.md. **Evidence:** `964fbe1c58c67cac4dda47567949e90f04f67665` · Debian 13 / Qt 6.8.2 · src/core/SettingsManager.cpp · direct g++ build /tmp/settings_commit (tests/test_settings_commit.cpp) passed blocked storage, file limit, rollback and retry. qmlcachegen compiled qml/SettingsPage.qml.
 
 **Acceptance:** Propagate sync/status failures through API/UI; test read-only storage, quota failure and retry.
 
