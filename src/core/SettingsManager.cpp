@@ -95,6 +95,14 @@ bool SettingsManager::remove(const QString &key)
     return commit(key, nullptr);
 }
 
+QStringList SettingsManager::keysUnder(const QString &group) const
+{
+    m_settings.beginGroup(group);
+    const auto keys = m_settings.allKeys();
+    m_settings.endGroup();
+    return keys;
+}
+
 void SettingsManager::setSoundEnabled(bool enabled)
 {
     if (enabled == soundEnabled())

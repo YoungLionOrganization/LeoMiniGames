@@ -25,6 +25,7 @@ signals:
     void gameChanged();
     void valueChanged(const QString &key, const QVariant &value);
     void persistenceFailed();
+    void writeRejected(const QString &key, const QString &reason);
 private:
     QString namespaced(const QString &key) const;
     static bool safeKey(const QString &key);

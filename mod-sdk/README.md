@@ -35,3 +35,7 @@ Migration callbacks must return a plain map, advance the schema monotonically an
 ### Game locale lookup
 
 Locale filenames are lowercase, underscore-separated language/script/region/variant names (for example `sr_latn_rs.json`). Lookup falls back from the exact supported tag to its core tag, script, region, historical Chinese `zh_tw`/`zh_cn` aliases, and base language, then the declared default and English. Invalid tags, private-use and extension subtags are not used in resource paths.
+
+### Game settings quotas
+
+Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Host-wide settings are not subject to game quotas.

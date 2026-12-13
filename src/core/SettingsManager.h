@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariant>
+#include <QStringList>
 
 class SettingsManager final : public QObject
 {
@@ -27,6 +28,7 @@ public:
     Q_INVOKABLE bool setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE bool contains(const QString &key) const;
     Q_INVOKABLE bool remove(const QString &key);
+    QStringList keysUnder(const QString &group) const;
 
 public slots:
     void setSoundEnabled(bool enabled);
