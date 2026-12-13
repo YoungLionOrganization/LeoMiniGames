@@ -79,7 +79,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 5.0 Package installation and RCC safety — [Architecture L300–L304](ARCHITECTURE.md#L300-L304)
   - [ ] 5.1 Recover corrupt or missing installed index — [#26](https://github.com/YoungLionOrganization/LeoMiniGames/issues/26) — [Architecture L306–L312](ARCHITECTURE.md#L306-L312)
   - [ ] 5.2 Recover interrupted same-version reinstall — [#27](https://github.com/YoungLionOrganization/LeoMiniGames/issues/27) — [Architecture L314–L320](ARCHITECTURE.md#L314-L320)
-  - [ ] 5.3 Limit RCC expanded resource bytes — [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) — [Architecture L322–L328](ARCHITECTURE.md#L322-L328)
+  - [ ] 5.3 Limit RCC expanded resource bytes — `faa3cd5221e3168f83040e257e7ef5261befb2dc` · Debian 13 / Qt 6.8.2 · src/core/RccPackageInspector.cpp · tests/test_rcc_budget.cpp · direct g++ build, /tmp/budget62 /tmp/qt/usr/lib/qt6/libexec/rcc and /tmp/compat62 /tmp/r35 passed compressed fixture budgets and v0.5–v0.7 compatibility. CI pending — [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) — [Architecture L322–L328](ARCHITECTURE.md#L322-L328)
   - [ ] 5.4 Fuzz RCC and manifest inspection — [#63](https://github.com/YoungLionOrganization/LeoMiniGames/issues/63) — [Architecture L330–L336](ARCHITECTURE.md#L330-L336)
   - [ ] 5.5 Preserve previous RCC import on validation failure — [#64](https://github.com/YoungLionOrganization/LeoMiniGames/issues/64) — [Architecture L338–L344](ARCHITECTURE.md#L338-L344)
   - [ ] 5.6 Cancel package downloads — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
