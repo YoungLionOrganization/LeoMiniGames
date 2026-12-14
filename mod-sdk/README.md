@@ -43,3 +43,7 @@ Locale bundles are limited to 2 MiB per JSON file. The active game session retai
 ### Game settings quotas
 
 Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Host-wide settings are not subject to game quotas.
+
+### Input source ownership
+
+Existing `GameInput.press()`, `release()` and `setValue()` calls retain their legacy logical source. Physical keys are tracked independently. Host controls can use `setSourceValue(QObject*, action, value)` and `releaseSource(QObject*)` to isolate their contributions; destroying the source also clears its actions. The strongest absolute value wins (positive wins equal-magnitude ties); release is emitted only when the final contribution disappears. Zero and non-finite values release the calling source. Joystick disable, hide, remapping and destruction clear its own axes without clearing other controls; visual-only joystick mode does not inject actions.

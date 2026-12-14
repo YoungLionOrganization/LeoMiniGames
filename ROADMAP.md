@@ -135,8 +135,8 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 ### 9. Input, viewport and accessibility (P1)
 
 - [ ] 9.0 Input, viewport and accessibility — [Architecture L611–L615](ARCHITECTURE.md#L611-L615)
-  - [ ] 9.1 Track physical and virtual action ownership — [#31](https://github.com/YoungLionOrganization/LeoMiniGames/issues/31) — [Architecture L617–L623](ARCHITECTURE.md#L617-L623)
-  - [ ] 9.2 Reset virtual joystick when unavailable — [#90](https://github.com/YoungLionOrganization/LeoMiniGames/issues/90) — [Architecture L625–L631](ARCHITECTURE.md#L625-L631)
+  - [ ] 9.1 Track physical and virtual action ownership — `389cb0d594d6bda6ea3a825f2ad5fd31648ba1e4` · Debian 13 / Qt 6.8.2 · src/core/GameInput.cpp · tests/test_input_reentrancy.cpp · offscreen /tmp/j106/input_reentrancy passed 24 assertions — [#31](https://github.com/YoungLionOrganization/LeoMiniGames/issues/31) — [Architecture L617–L623](ARCHITECTURE.md#L617-L623)
+  - [ ] 9.2 Reset virtual joystick when unavailable — `389cb0d594d6bda6ea3a825f2ad5fd31648ba1e4` · Debian 13 / Qt 6.8.2 · qml/VirtualJoystick.qml · tests/test_virtual_joystick.cpp · QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /tmp/j106/virtual_joystick passed hide/show, remap and destruction — [#90](https://github.com/YoungLionOrganization/LeoMiniGames/issues/90) — [Architecture L625–L631](ARCHITECTURE.md#L625-L631)
   - [ ] 9.3 Handle landscape and side safe areas — [#32](https://github.com/YoungLionOrganization/LeoMiniGames/issues/32) — [Architecture L633–L639](ARCHITECTURE.md#L633-L639)
   - [ ] 9.4 Make shared pressable controls keyboard operable — [#87](https://github.com/YoungLionOrganization/LeoMiniGames/issues/87) — [Architecture L641–L647](ARCHITECTURE.md#L641-L647)
   - [ ] 9.5 Expose localized accessible action names — [#88](https://github.com/YoungLionOrganization/LeoMiniGames/issues/88) — [Architecture L649–L655](ARCHITECTURE.md#L649-L655)

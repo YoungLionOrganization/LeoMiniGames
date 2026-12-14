@@ -120,5 +120,45 @@ int main(int argc, char **argv)
         QCoreApplication::sendEvent(&window, &key);
         check(input.isPressed("up"), "newest focus-root request wins after reset observers");
     }
+    {
+        GameInput input;
+        QObject first, second;
+        int releases = 0;
+        QObject::connect(&input, &GameInput::actionReleased, &input, [&](const QString &) { ++releases; });
+        input.handleKey(Qt::Key_Space, 0, " ", true);
+        input.setSourceValue(&first, "fire", 1);
+        input.releaseSource(&first);
+        check(input.isPressed("fire") && releases==0,"virtual release preserves physical key");
+        input.setSourceValue(&first, "fire", 1);
+        input.handleKey(Qt::Key_Space, 0, " ", false);
+        check(input.isPressed("fire") && releases==0,"physical release preserves virtual control");
+        input.setSourceValue(&second, "fire", 1);
+        input.releaseSource(&first);
+        check(input.isPressed("fire") && releases==0,"first virtual source cannot release second");
+        input.releaseSource(&second);
+        check(!input.isPressed("fire") && releases==1,"last source releases exactly once");
+        input.press("up");
+        input.handleKey(Qt::Key_Up, 0, "", true);
+        input.release("up");
+        check(input.isPressed("up"),"legacy release preserves keyboard");
+        input.press("up");
+        input.handleKey(Qt::Key_Up, 0, "", false);
+        check(input.isPressed("up"),"keyboard release preserves legacy SDK source");
+        input.release("up");
+        check(!input.isPressed("up"),"both legacy and keyboard released");
+        input.setSourceValue(&first,"axis",-0.75);
+        input.setSourceValue(&second,"axis",0.25);
+        check(input.value("axis")==-0.75,"strongest magnitude wins");
+        input.releaseSource(&first);
+        check(input.value("axis")==0.25,"remaining analog source restored");
+        auto *owned = new QObject;
+        input.setSourceValue(owned,"axis",1);
+        delete owned;
+        check(input.value("axis")==0.25,"destroyed source removes only its contribution");
+        input.reset();
+        check(!input.isPressed("axis"),"reset clears owned sources");
+        input.setSourceValue(&second,"axis",0.5);
+        check(input.value("axis")==0.5,"source can contribute after reset");
+    }
     qInfo() << "PASS:" << assertions << "input reentrancy assertions";
 }

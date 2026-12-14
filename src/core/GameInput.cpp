@@ -8,6 +8,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <cmath>
+#include <utility>
 
 GameInput::GameInput(QObject *parent) : QObject(parent) { if (qApp) qApp->installEventFilter(this); }
 void GameInput::setFocusRoot(QObject *root)
@@ -44,33 +45,72 @@ bool GameInput::ownsNotification(const QString &action, quint64 serial) const
 void GameInput::press(const QString &action, qreal value)
 {
     if (action.isEmpty()) return;
-    if (!std::isfinite(value)) { release(action); return; }
-    value = qBound<qreal>(-1.0, value, 1.0);
-    if (m_values.contains(action) && qFuzzyCompare(m_values.value(action) + 1.0, value + 1.0)) return;
-    m_values.insert(action, value);
-    // A nested mutation of this action retires its companion notification;
-    // mutations of unrelated actions keep their own notification sequence.
+    if (!std::isfinite(value) || qFuzzyIsNull(value)) { release(action); return; }
+    m_legacyValues.insert(action, qBound<qreal>(-1.0, value, 1.0));
+    updateAction(action);
+}
+void GameInput::release(const QString &action)
+{
+    if (m_legacyValues.remove(action)) updateAction(action);
+}
+void GameInput::setValue(const QString &action, qreal value) { press(action, value); }
+void GameInput::setSourceValue(QObject *source, const QString &action, qreal value)
+{
+    if (!source || action.isEmpty()) return;
+    if (!std::isfinite(value) || qFuzzyIsNull(value)) {
+        auto it = m_sourceValues.find(source);
+        if (it == m_sourceValues.end() || !it->remove(action)) return;
+        if (it->isEmpty()) {
+            m_sourceValues.erase(it);
+            QObject::disconnect(m_sourceConnections.take(source));
+        }
+    } else {
+        if (!m_sourceValues.contains(source)) {
+            m_sourceConnections.insert(source, connect(source, &QObject::destroyed, this,
+                [this, source] { releaseSource(source); }));
+        }
+        m_sourceValues[source].insert(action, qBound<qreal>(-1.0, value, 1.0));
+    }
+    updateAction(action);
+}
+void GameInput::releaseSource(QObject *source)
+{
+    const auto actions = m_sourceValues.take(source);
+    QObject::disconnect(m_sourceConnections.take(source));
+    const quint64 generation = m_resetGeneration;
+    QPointer<GameInput> guard(this);
+    for (auto it = actions.cbegin(); it != actions.cend(); ++it) {
+        if (!guard || generation != m_resetGeneration) return;
+        updateAction(it.key());
+    }
+}
+void GameInput::updateAction(const QString &action)
+{
+    qreal value = m_legacyValues.value(action, 0.0);
+    // Strongest absolute contribution wins; positive wins equal-magnitude
+    // ties. Physical keys are digital +1 and remain held independently.
+    if (m_physicalKeys.values().contains(action)) value = 1.0;
+    for (auto it = m_sourceValues.cbegin(); it != m_sourceValues.cend(); ++it) {
+        const qreal candidate = it->value(action, 0.0);
+        if (qAbs(candidate) > qAbs(value) ||
+            (qAbs(candidate) == qAbs(value) && candidate > value)) value = candidate;
+    }
+    const bool wasPressed = m_values.contains(action);
+    const bool nowPressed = !qFuzzyIsNull(value);
+    if (wasPressed == nowPressed &&
+        qFuzzyCompare(m_values.value(action, 0.0) + 1.0, value + 1.0)) return;
+    if (nowPressed) m_values.insert(action, value);
+    else m_values.remove(action);
+    // A nested mutation of this action retires its companion notification.
     const quint64 serial = ++m_notificationSerial;
     m_pendingNotifications.insert(action, serial);
     QPointer<GameInput> guard(this);
-    emit actionPressed(action, value);
+    if (nowPressed) emit actionPressed(action, value);
+    else if (wasPressed) emit actionReleased(action);
     if (!guard || !ownsNotification(action, serial)) return;
     emit actionValueChanged(action, value);
     if (guard && ownsNotification(action, serial)) m_pendingNotifications.remove(action);
 }
-void GameInput::release(const QString &action)
-{
-    if (action.isEmpty() || !m_values.contains(action)) return;
-    m_values.remove(action);
-    const quint64 serial = ++m_notificationSerial;
-    m_pendingNotifications.insert(action, serial);
-    QPointer<GameInput> guard(this);
-    emit actionReleased(action);
-    if (!guard || !ownsNotification(action, serial)) return;
-    emit actionValueChanged(action, 0.0);
-    if (guard && ownsNotification(action, serial)) m_pendingNotifications.remove(action);
-}
-void GameInput::setValue(const QString &action, qreal value) { if (qFuzzyIsNull(value)) { release(action); return; } press(action, value); }
 bool GameInput::isPressed(const QString &action) const { return m_values.contains(action) && !qFuzzyIsNull(m_values.value(action)); }
 qreal GameInput::value(const QString &action) const { return m_values.value(action, 0.0); }
 QStringList GameInput::capabilities() const { return {QStringLiteral("logical_keys"), QStringLiteral("physical_wasd"), QStringLiteral("actions")}; }
@@ -130,21 +170,25 @@ bool GameInput::handleKey(int key, quint32 nativeScanCode, const QString &text, 
     if (autoRepeat) return !action.isEmpty() || m_physicalKeys.contains(token);
     if (!pressed) {
         const QString previous = m_physicalKeys.take(token);
-        if (!previous.isEmpty() && !m_physicalKeys.values().contains(previous)) release(previous);
+        if (!previous.isEmpty()) updateAction(previous);
         return !previous.isEmpty() || !action.isEmpty();
     }
     if (action.isEmpty()) return false;
     const QString previous = m_physicalKeys.value(token);
     m_physicalKeys.insert(token, action);
-    if (!previous.isEmpty() && previous != action && !m_physicalKeys.values().contains(previous)) release(previous);
+    if (!previous.isEmpty() && previous != action) updateAction(previous);
     if (!guard || m_resetGeneration != generation || m_physicalKeys.value(token) != action) return true;
-    press(action);
+    updateAction(action);
     return true;
 }
 void GameInput::reset()
 {
     ++m_resetGeneration;
     m_physicalKeys.clear();
+    m_legacyValues.clear();
+    m_sourceValues.clear();
+    for (const auto &connection : std::as_const(m_sourceConnections)) QObject::disconnect(connection);
+    m_sourceConnections.clear();
     const auto keys = m_values.keys();
     m_values.clear();
     m_pendingNotifications.clear();

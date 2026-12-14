@@ -17,6 +17,9 @@ public:
     Q_INVOKABLE void press(const QString &action, qreal value);
     Q_INVOKABLE void release(const QString &action);
     Q_INVOKABLE void setValue(const QString &action, qreal value);
+    // Each control owns its contribution; destroying it clears only that source.
+    Q_INVOKABLE void setSourceValue(QObject *source, const QString &action, qreal value);
+    Q_INVOKABLE void releaseSource(QObject *source);
     Q_INVOKABLE bool isPressed(const QString &action) const;
     Q_INVOKABLE qreal value(const QString &action) const;
     Q_INVOKABLE bool handleKey(int key, quint32 nativeScanCode, const QString &text, bool pressed, bool autoRepeat = false);
@@ -32,7 +35,11 @@ signals:
     void actionValueChanged(const QString &action, qreal value);
 private:
     bool ownsNotification(const QString &action, quint64 serial) const;
+    void updateAction(const QString &action);
     QHash<QString, qreal> m_values;
+    QHash<QString, qreal> m_legacyValues;
+    QHash<QObject *, QHash<QString, qreal>> m_sourceValues;
+    QHash<QObject *, QMetaObject::Connection> m_sourceConnections;
     QHash<quint64, QString> m_physicalKeys;
     QHash<QString, quint64> m_pendingNotifications;
     quint64 m_notificationSerial = 0;

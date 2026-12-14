@@ -294,3 +294,9 @@ target_link_libraries(test_pressable_keyboard PRIVATE Qt6::Core Qt6::Gui Qt6::Qm
 target_compile_definitions(test_pressable_keyboard PRIVATE LMG_PRESSABLE_SOURCE="${CMAKE_SOURCE_DIR}/qml/PressableSurface.qml")
 add_test(NAME pressable_keyboard COMMAND test_pressable_keyboard)
 set_tests_properties(pressable_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+
+add_executable(test_virtual_joystick test_virtual_joystick.cpp)
+target_link_libraries(test_virtual_joystick PRIVATE lmg_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_compile_definitions(test_virtual_joystick PRIVATE LMG_JOYSTICK_SOURCE="${CMAKE_SOURCE_DIR}/qml/VirtualJoystick.qml")
+add_test(NAME virtual_joystick_ownership COMMAND test_virtual_joystick)
+set_tests_properties(virtual_joystick_ownership PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
