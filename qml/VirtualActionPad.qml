@@ -9,6 +9,23 @@ Item {
     implicitWidth: Constants.gameJoystickSize * Constants.u2 + Constants.gameBoardGap
     implicitHeight: Constants.gameJoystickSize
 
+    component OwnedButton: ThemeIconButton {
+        id: button
+        property string inputAction: ""
+        readonly property bool contributing: pressed && visible && enabled
+        onContributingChanged: {
+            if (contributing)
+                GameInput.setSourceValue(button, inputAction, 1)
+            else
+                GameInput.releaseSource(button)
+        }
+        onInputActionChanged: {
+            GameInput.releaseSource(button)
+            if (contributing)
+                GameInput.setSourceValue(button, inputAction, 1)
+        }
+    }
+
     Item {
         id: directions
         visible: root.showDirections
@@ -16,18 +33,18 @@ Item {
         height: width
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        ThemeIconButton { iconName: "up"; anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; onPressedChanged: pressed ? GameInput.press("up") : GameInput.release("up") }
-        ThemeIconButton { iconName: "down"; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; onPressedChanged: pressed ? GameInput.press("down") : GameInput.release("down") }
-        ThemeIconButton { iconName: "back"; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; onPressedChanged: pressed ? GameInput.press("move_left") : GameInput.release("move_left") }
-        ThemeIconButton { iconName: "play"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; onPressedChanged: pressed ? GameInput.press("move_right") : GameInput.release("move_right") }
+        OwnedButton { iconName: "up"; anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; inputAction: "up" }
+        OwnedButton { iconName: "down"; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; inputAction: "down" }
+        OwnedButton { iconName: "back"; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; inputAction: "move_left" }
+        OwnedButton { iconName: "play"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; inputAction: "move_right" }
     }
-    ThemeIconButton {
+    OwnedButton {
         visible: root.showAction
         iconName: "play"
         width: Constants.gameActionSize
         height: width
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        onPressedChanged: pressed ? GameInput.press(root.actionName) : GameInput.release(root.actionName)
+        inputAction: root.actionName
     }
 }

@@ -25,7 +25,20 @@ target_include_directories(test_game_runtime PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_game_runtime PRIVATE Qt6::Core)
 add_test(NAME game_runtime_compat COMMAND test_game_runtime)
 
-add_executable(test_game_services test_game_services.cpp fixtures/i18n/locales.qrc)
+# Generated large locale fixtures avoid checking megabytes of filler into Git.
+set(I18N_CACHE_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/i18n-cache-fixture")
+file(MAKE_DIRECTORY "${I18N_CACHE_FIXTURE_DIR}")
+string(REPEAT "x" 1500000 I18N_CACHE_FILLER)
+file(WRITE "${I18N_CACHE_FIXTURE_DIR}/large.json" "{\"large\":\"${I18N_CACHE_FILLER}\",\"ok\":\"large bundle\"}")
+unset(I18N_CACHE_FILLER)
+file(WRITE "${I18N_CACHE_FIXTURE_DIR}/bad.json" "{broken")
+file(WRITE "${I18N_CACHE_FIXTURE_DIR}/en.json" "{\"fallback\":\"English fallback\"}")
+file(WRITE "${I18N_CACHE_FIXTURE_DIR}/cache.qrc" "<RCC><qresource prefix=\"/mods/cache_fixture/i18n\"><file>en.json</file><file alias=\"zz.json\">bad.json</file>")
+foreach(code IN ITEMS aa ab ac ad ae af)
+    file(APPEND "${I18N_CACHE_FIXTURE_DIR}/cache.qrc" "<file alias=\"${code}.json\">large.json</file>")
+endforeach()
+file(APPEND "${I18N_CACHE_FIXTURE_DIR}/cache.qrc" "</qresource></RCC>")
+add_executable(test_game_services test_game_services.cpp fixtures/i18n/locales.qrc "${I18N_CACHE_FIXTURE_DIR}/cache.qrc")
 target_link_libraries(test_game_services PRIVATE lmg_core)
 add_test(NAME game_services_regressions COMMAND test_game_services)
 set_tests_properties(game_services_regressions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -56,6 +69,10 @@ add_executable(test_input_reentrancy test_input_reentrancy.cpp)
 target_link_libraries(test_input_reentrancy PRIVATE lmg_core)
 add_test(NAME input_reentrancy COMMAND test_input_reentrancy)
 set_tests_properties(input_reentrancy PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+add_executable(test_catalog_pages test_catalog_pages.cpp)
+target_link_libraries(test_catalog_pages PRIVATE lmg_core)
+add_test(NAME catalog_pages COMMAND test_catalog_pages)
 
 add_executable(test_catalog_tickets test_catalog_tickets.cpp)
 target_link_libraries(test_catalog_tickets PRIVATE lmg_core)
@@ -106,6 +123,19 @@ add_test(NAME installed_rcc_session COMMAND LeoMiniGames --smoke-test)
 set_tests_properties(installed_rcc_session PROPERTIES TIMEOUT 35
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LMG_SMOKE_MOD_RCC=${COMPAT_RCC_DIR}/v0_6_services.rcc;LMG_SMOKE_ONLY_MOD=1")
 
+# Same manifest and version, distinct RCC encoding for republish recovery tests.
+add_custom_command(OUTPUT ${COMPAT_RCC_DIR}/republished.rcc
+    COMMAND $<TARGET_FILE:Qt6::rcc> --binary --format-version 2 --no-compress
+        ${COMPAT_FIXTURE_DIR}/v0_7_modern/mod.qrc -o ${COMPAT_RCC_DIR}/republished.rcc
+    DEPENDS ${COMPAT_RCC_DIR}/v0_7_modern.rcc
+    VERBATIM)
+add_custom_target(republished_rcc DEPENDS ${COMPAT_RCC_DIR}/republished.rcc)
+add_dependencies(republished_rcc compat_rcc_fixtures)
+add_executable(test_mod_recovery test_mod_recovery.cpp)
+target_link_libraries(test_mod_recovery PRIVATE lmg_core)
+add_dependencies(test_mod_recovery republished_rcc)
+add_test(NAME mod_recovery COMMAND test_mod_recovery ${COMPAT_RCC_DIR})
+
 add_executable(test_rcc_compat
     test_rcc_compat.cpp
     ${CMAKE_SOURCE_DIR}/src/core/RccPackageInspector.cpp
@@ -131,6 +161,11 @@ add_executable(test_network_safety test_network_safety.cpp)
 target_include_directories(test_network_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_network_safety PRIVATE Qt6::Core Qt6::Network)
 add_test(NAME network_safety COMMAND test_network_safety)
+
+add_executable(test_developer_import test_developer_import.cpp)
+target_link_libraries(test_developer_import PRIVATE lmg_core)
+add_dependencies(test_developer_import compat_rcc_fixtures)
+add_test(NAME developer_import COMMAND test_developer_import ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
 
 add_executable(test_developer_manager test_developer_manager.cpp)
 target_include_directories(test_developer_manager PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -263,3 +298,9 @@ target_link_libraries(test_pressable_keyboard PRIVATE Qt6::Core Qt6::Gui Qt6::Qm
 target_compile_definitions(test_pressable_keyboard PRIVATE LMG_PRESSABLE_SOURCE="${CMAKE_SOURCE_DIR}/qml/PressableSurface.qml")
 add_test(NAME pressable_keyboard COMMAND test_pressable_keyboard)
 set_tests_properties(pressable_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+
+add_executable(test_virtual_joystick test_virtual_joystick.cpp)
+target_link_libraries(test_virtual_joystick PRIVATE lmg_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_compile_definitions(test_virtual_joystick PRIVATE LMG_JOYSTICK_SOURCE="${CMAKE_SOURCE_DIR}/qml/VirtualJoystick.qml")
+add_test(NAME virtual_joystick_ownership COMMAND test_virtual_joystick)
+set_tests_properties(virtual_joystick_ownership PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)

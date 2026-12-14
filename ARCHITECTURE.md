@@ -88,7 +88,7 @@ A single registry presents built-in, legacy, modern and trusted-native games; ca
 
 ### 1.5 Consume bounded catalog pagination
 
-**Contract:** Consume bounded catalog pagination. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Stage numbered mod and theme pages in provider order. Limit a refresh to 20 pages, 2,000 unique entries and 8 MiB total. Preserve the last complete model on failure or cancellation.
 
 **Acceptance:** Follow validated cursors with cancellation, deduplication, cycle/page limits and stable sorting; page two becomes discoverable without stale results.
 
@@ -305,7 +305,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.1 Recover corrupt or missing installed index
 
-**Contract:** Recover corrupt or missing installed index. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Mirror each committed installed index atomically. Validate package paths, RCC identity and API compatibility before repairing a missing or corrupt primary from the mirror. Retain damaged metadata for diagnosis and grant no publisher trust from either copy.
 
 **Acceptance:** Rebuild from validated on-disk manifests without trusting arbitrary files; quarantine bad entries and expose recovery diagnostics.
 
@@ -313,7 +313,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.2 Recover interrupted same-version reinstall
 
-**Contract:** Recover interrupted same-version reinstall. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Each install gets a unique directory. The atomic index binds the committed file to its verified SHA-256, independent of the advertised version. Keep the old bytes until commit. Ignore unreferenced candidates after restart.
 
 **Acceptance:** Use immutable hash identity/staging and an explicit commit marker or equivalent deterministic recovery; inject crash at each transition.
 
@@ -337,7 +337,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.5 Preserve previous RCC import on validation failure
 
-**Contract:** Preserve previous RCC import on validation failure. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Verify the independent candidate copy, inspect its manifest and API, check registry collisions and confirm mounting before retiring the previous import. A close veto rolls back the candidate.
 
 **Acceptance:** Stage and validate replacement before swapping current import; invalid hash/copy/manifest leaves old import usable.
 
@@ -796,7 +796,7 @@ Developer authorization is a scoped, expiring server-backed session, not a perma
 
 ### 12.2 Prevent deferred RCC cleanup from retiring new import
 
-**Contract:** Prevent deferred RCC cleanup from retiring new import. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Each import owns a unique cache path even for identical bytes. Unmount the old resource after successful close and queue deletion only for its captured file.
 
 **Acceptance:** Use immutable generation/ownership tokens; reimport same ID while prior cleanup is queued and prove new mount remains valid.
 

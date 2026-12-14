@@ -5,6 +5,7 @@ import QtQuick.Controls
 Item {
     id: root
     signal backRequested()
+    StackView.onRemoved: ThemeCatalog.cancelRefresh()
     property int activeTab: Constants.u0
 
     function refreshCatalog() {

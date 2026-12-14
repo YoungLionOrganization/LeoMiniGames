@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QHash>
 #include <QVariantMap>
+#include <QJsonObject>
+#include <QStringList>
 
 class GameI18n final : public QObject
 {
@@ -31,6 +33,11 @@ public:
     Q_INVOKABLE QString plural(const QString &key, qint64 count);
     Q_INVOKABLE QString plural(const QString &key, qint64 count, const QString &fallback);
     void activate(const QString &gameId, const QString &defaultLocale, const QStringList &locales);
+    // Host-side diagnostics and accounting (not part of the QML API).
+    qsizetype cachedLocaleCount() const { return m_cache.size(); }
+    qint64 cachedLocaleBytes() const { return m_cacheBytes; }
+    QString localeIssue(const QString &locale) const;
+    qsizetype localeIssueCount() const { return m_localeIssues.size(); }
 public slots:
     void setLanguage(const QString &language);
 signals:
@@ -38,7 +45,9 @@ signals:
     void languageChanged();
     void missingKey(const QString &key, const QString &locale);
 private:
-    QVariantMap loadLocale(const QString &locale) const;
+    QJsonObject loadLocale(const QString &locale) const;
+    void clearCache();
+    void recordLocaleIssue(const QString &code, const QString &reason) const;
     QVariant lookup(const QString &key) const;
     QString normalized(const QString &locale) const;
     QStringList fallbackChain() const;
@@ -47,5 +56,9 @@ private:
     QString m_language = QStringLiteral("en");
     QString m_defaultLocale = QStringLiteral("en");
     QStringList m_locales;
-    mutable QHash<QString, QVariantMap> m_cache;
+    struct CacheEntry { QJsonObject object; qint64 bytes = 0; };
+    mutable QHash<QString, CacheEntry> m_cache;
+    mutable QStringList m_lru;
+    mutable qint64 m_cacheBytes = 0;
+    mutable QHash<QString, QString> m_localeIssues;
 };

@@ -57,7 +57,7 @@ private:
     quint64 m_authGeneration = 0;
     bool m_hasSavedKey = false;
     bool m_useCredentialStore = true;
-    bool retireImported();
+    bool retireImported(bool replacing = false);
     std::function<bool(const QString &)> m_packageCloseGuard;
     bool m_clearing = false;
     bool m_authenticated=false,m_verifying=false; int m_selectedProfile=0; QString m_status,m_error,m_rccFile; QVariantMap m_packageInfo; RccPackageInspection m_inspection;

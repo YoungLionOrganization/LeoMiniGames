@@ -51,6 +51,7 @@ public:
     void setReservedGameIds(const QSet<QString> &ids);
     void setActiveGameId(const QString &id) { m_activeGameId = id; }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void cancelRefresh();
     Q_INVOKABLE void install(const QString &id);
     Q_INVOKABLE void uninstall(const QString &id);
     Q_INVOKABLE bool isInstalled(const QString &id) const;
@@ -69,6 +70,7 @@ signals:
     void modInstalled(const QString &id); void modUninstalled(const QString &id);
 
 private:
+    void requestCatalogPage(const QString &catalogOrigin, const QUrl &base);
     struct Entry {
         QString id, name, localizedName, description, author, version, category, icon, iconUrl, sha256;
         QString packageFormat = QStringLiteral("rcc-v1");
@@ -95,7 +97,7 @@ private:
 
         QJsonObject installedManifest;
         bool installed = false;
-        QString installedVersion, installedFile, installedEntry, installedMountRoot;
+        QString installedVersion, installedFile, installedSha256, installedEntry, installedMountRoot;
         QString state = QStringLiteral("idle");
         qreal progress = 0.0;
         QString operationError;
@@ -103,7 +105,7 @@ private:
 
     struct Impl;
     int indexOf(const QString &id) const;
-    void setError(const QString &message); void setLoading(bool loading); void loadInstalled(); bool saveInstalled() const;
+    void setError(const QString &message); void setLoading(bool loading); void loadInstalled(); bool saveInstalled();
     void registerInstalled(Entry &entry); void applyManifestMetadata(Entry &entry);
     void updateRow(int row, const QList<int> &roles = QList<int>{}); void failEntry(int row, const QString &message);
     void requestDownloadTicket(int row); void startPackageDownload(int row, const QUrl &url, const QString &expectedSha, qint64 expectedSize);
