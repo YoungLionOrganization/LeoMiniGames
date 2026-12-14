@@ -45,7 +45,10 @@ Wait until the whole workflow is green. In addition to per-platform artifacts it
 
 - `release-assets`
 - `update-repositories`
+- `update-manifest` (internal SHA-256 file inventory bound to the build commit and version)
 - `release-manifest` (a small internal JSON file with the candidate SHA, package sizes and SHA-256 values)
+
+The collection and publication runners need 7-Zip. The QtIFW size totals include each advertised archive's SHA-1 sidecar in both totals. Verify expanded bytes with 7-Zip test mode, without installing the package. Both publication checks use the separate inventory from the selected build run. This detects changes after collection. It does not attest to the builder's identity or replace package signatures. Older runs without the inventory require a fresh build.
 
 `release-assets` is the only artifact set used for public GitHub Release upload. The current allowlist expects 39 public files, including Arch, Debian, Fedora, Flatpak and Linux user installers. Files such as `*.aab`, `*.sha256`, `*-unsigned.zip`, `*-Legal.zip`, `Updates.xml` and repository metadata are intentionally not public Release assets.
 

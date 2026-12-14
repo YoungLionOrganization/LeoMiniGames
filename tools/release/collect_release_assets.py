@@ -96,11 +96,17 @@ def main() -> int:
     parser.add_argument("--artifact-root", required=True, type=Path)
     parser.add_argument("--public-output", required=True, type=Path)
     parser.add_argument("--update-output", required=True, type=Path)
+    parser.add_argument("--update-manifest", required=True, type=Path)
+    parser.add_argument("--source-sha", required=True)
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[2]
     public = collect_public(root, args.artifact_root.resolve(), args.public_output.resolve())
     update_repos = collect_update_repositories(args.artifact_root.resolve(), args.update_output.resolve())
+    from validate_update_repositories import manifest
+    version = json.loads((root / "release/release.json").read_text())["version"]
+    record = manifest(args.update_output, version, args.source_sha)
+    args.update_manifest.write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print("Public release assets:")
     for name in public:
         print(f"  {name}")

@@ -670,11 +670,12 @@ jobs:
       - name: Collect strict public asset set and QtIFW repositories
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm libarchive-tools flatpak ostree
+          sudo apt-get install -y rpm libarchive-tools flatpak ostree 7zip
           python3 tools/release/collect_release_assets.py \
             --artifact-root _artifacts \
             --public-output _release-assets \
-            --update-output _update-repositories
+            --update-output _update-repositories \
+            --update-manifest _update-manifest.json --source-sha "$GITHUB_SHA"
           python3 tools/release/validate_release_assets.py _release-assets --manifest _release-manifest.json --source-sha "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
@@ -685,6 +686,11 @@ jobs:
         with:
           name: release-assets
           path: _release-assets/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: update-manifest
+          path: _update-manifest.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

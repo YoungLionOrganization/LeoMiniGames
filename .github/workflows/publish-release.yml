@@ -52,7 +52,7 @@ jobs:
       - name: Install package inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm libarchive-tools flatpak ostree
+          sudo apt-get install -y rpm libarchive-tools flatpak ostree 7zip
           for tool in rpm rpm2cpio bsdtar flatpak ostree; do command -v "$tool"; done
 
       - name: Read canonical release metadata
@@ -276,7 +276,9 @@ jobs:
           gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-assets --dir _release-assets
           gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name update-repositories --dir _update-repositories
           python3 tools/release/validate_release_assets.py _release-assets --manifest _release-manifest.json --source-sha "${{ steps.candidate.outputs.target_sha }}"
-          python3 tools/release/validate_update_repositories.py _update-repositories
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name update-manifest --dir _update-proof
+          python3 tools/release/validate_update_repositories.py _update-repositories \
+            --manifest _update-proof/_update-manifest.json --source-sha "${{ steps.candidate.outputs.target_sha }}"
 
       - name: Download exact-build automated package evidence
         env:
@@ -385,7 +387,7 @@ jobs:
       - name: Install package inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm libarchive-tools flatpak ostree
+          sudo apt-get install -y rpm libarchive-tools flatpak ostree 7zip
           for tool in rpm rpm2cpio bsdtar flatpak ostree; do command -v "$tool"; done
 
       - uses: actions/download-artifact@v8
@@ -451,7 +453,15 @@ jobs:
           python3 tools/release/validate_release_assets.py _release-assets --manifest _release-manifest.json --source-sha "${{ needs.preflight.outputs.target_sha }}"
 
       - name: Verify candidate update repositories
-        run: python3 tools/release/validate_update_repositories.py _update-repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ needs.preflight.outputs.build_run_id }}
+          TARGET_SHA: ${{ needs.preflight.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name update-manifest --dir _update-proof
+          python3 tools/release/validate_update_repositories.py _update-repositories \
+            --manifest _update-proof/_update-manifest.json --source-sha "$TARGET_SHA"
 
       - name: Re-verify automated evidence and device-test disclosures
         env:
