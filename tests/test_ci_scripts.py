@@ -143,6 +143,26 @@ printf '%s\\n' "$1" >> "$RETRY_FIXTURE/delays"
             count = int((tmp/'calls').read_text()) if (tmp/'calls').exists() else 0
             return result, count, delays
 
+    def test_rate_limit_respects_numeric_retry_after(self):
+        result, count, delays = self.run_build([(14, 'HTTP/2 429\nretry-after: 090'), (0, 'OK')])
+        self.assertEqual((result.returncode, count), (0, 2))
+        self.assertTrue(90 <= delays[0] <= 105, delays)
+
+    def test_excessive_retry_after_stops_without_retrying_early(self):
+        result, count, delays = self.run_build([(14, 'HTTP/2 429\nRetry-After: 99999999999999999999')])
+        self.assertEqual((result.returncode, count, delays), (14, 1, []))
+
+    def test_permanent_download_errors_are_not_transient(self):
+        for status in (401, 403, 404):
+            with self.subTest(status=status):
+                message = f"Could not GET 'https://example.invalid/a'. Received status code {status}"
+                result, count, delays = self.run_build([(14, message)])
+                self.assertEqual((result.returncode, count, delays), (14, 1, []))
+
+    def test_gradle_server_error_still_retries(self):
+        result, count, delays = self.run_build([(14, 'Received status code 503'), (0, 'OK')])
+        self.assertEqual((result.returncode, count, delays), (0, 2, [10]))
+
     def test_rate_limit_recovers_after_three_failures(self):
         denial = (14, 'Received status code 429 from server: Too Many Requests')
         result, count, delays = self.run_build([denial]*3+[(0, 'success')])
