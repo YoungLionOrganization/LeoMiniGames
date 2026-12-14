@@ -33,6 +33,8 @@ The project sets the Android package name from CMake (`QT_ANDROID_PACKAGE_NAME`)
 
 ## CI parity
 
+For HTTP 429, `tools/ci/android_build_with_retry.sh` uses exponential backoff with jitter. A standalone numeric `Retry-After` header in the build log sets the minimum delay. If it exceeds 240 seconds, the job returns the build error instead of retrying early. The helper stops on explicit HTTP 400, 401, 403, 404 or 410 download errors.
+
 GitHub Actions uses the same SDK/NDK contract and tests all four Qt Android ABIs. The CI explicitly initializes the Android SDK, installs the exact components, and invokes the target `qt-cmake` wrapper through `bash` on Linux to avoid archive executable-bit failures.
 
 ## Common failures
