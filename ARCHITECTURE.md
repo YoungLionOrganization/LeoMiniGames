@@ -1,6 +1,6 @@
 # LeoMiniGames — Architecture and engineering requirements
 
-Audit baseline: `e07797343fbfe91c5f2b07273da4039cb4020855` (main, 2026-12-13). Current source declares 0.7.5; [GitHub release v0.7.5](https://github.com/YoungLionOrganization/LeoMiniGames/releases/tag/v0.7.5) was published 2026-11-15. The current README and RELEASES.md have stale status; see 14.6. This document does not change release policy or advertise unverified capabilities.
+Audit baseline: `e07797343fbfe91c5f2b07273da4039cb4020855` (main, 2026-12-13). Current source declares 0.7.5; [GitHub release v0.7.5](https://github.com/YoungLionOrganization/LeoMiniGames/releases/tag/v0.7.5) was published 2026-11-15. See 14.6 for publication metadata checks. This document does not change release policy or advertise unverified capabilities.
 
 ## Shared preamble
 
@@ -922,7 +922,7 @@ Updates select correct platform, ABI, channel and install format. Only supported
 
 **Contract:** Reconcile published release metadata. Preserve the parent contract and existing compatibility.
 
-**Acceptance:** GitHub latest reports v0.7.5 published 2026-11-15, while README/RELEASES describe v0.7.4 latest or v0.7.5 development; reconcile documentation and candidate descriptor without republishing or changing versions automatically.
+**Acceptance:** Check the latest public release, tag commit and asset names against the candidate descriptor and release documentation. Distinguish staging defaults from the published state without republishing or changing the version.
 
 ### 14.7 Validate download-to-update journey
 
