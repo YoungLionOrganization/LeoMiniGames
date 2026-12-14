@@ -42,7 +42,7 @@ Locale bundles are limited to 2 MiB per JSON file. The active game session retai
 
 ### Game settings quotas
 
-Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Host-wide settings are not subject to game quotas.
+Game settings writes are limited to 128-character keys, 64 KiB serialized values, 256 entries and 1 MiB of serialized key/value data per game. A rejected write leaves the old value unchanged. Existing oversized settings remain readable and removable; remove enough entries to resume writes. Legacy `Settings.setValue` writes to `games/<id>/settings/<key>` use the same key and quota checks as `GameSettings`. Host-wide settings are not subject to game quotas.
 
 ### Input source ownership
 
