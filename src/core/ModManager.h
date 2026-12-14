@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void cancelRefresh();
     Q_INVOKABLE void install(const QString &id);
+    Q_INVOKABLE void cancelDownload(const QString &id);
     Q_INVOKABLE void uninstall(const QString &id);
     Q_INVOKABLE bool isInstalled(const QString &id) const;
     Q_INVOKABLE QString installedVersion(const QString &id) const;

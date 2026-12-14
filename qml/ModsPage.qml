@@ -181,6 +181,7 @@ Item {
                 modSourceUrl: parent.modSourceUrl; modSourceAvailable: parent.modSourceAvailable; modPluginLevel: parent.modPluginLevel; modReviewed: parent.modReviewed; modNative: parent.modNative
                 installedView: false
                 onInstallRequested: function(id) { root.installMod(id) }
+                onCancelRequested: function(id) { Mods.cancelDownload(id) }
                 onUninstallRequested: function(id) { root.uninstallMod(id) }
                 onLaunchRequested: function(id) { root.launchRequested(id) }
             }
@@ -225,6 +226,7 @@ Item {
                 modSourceUrl: parent.modSourceUrl; modSourceAvailable: parent.modSourceAvailable; modPluginLevel: parent.modPluginLevel; modReviewed: parent.modReviewed; modNative: parent.modNative
                 installedView: true
                 onInstallRequested: function(id) { root.installMod(id) }
+                onCancelRequested: function(id) { Mods.cancelDownload(id) }
                 onUninstallRequested: function(id) { root.uninstallMod(id) }
                 onLaunchRequested: function(id) { root.launchRequested(id) }
             }
