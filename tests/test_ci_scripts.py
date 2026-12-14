@@ -171,6 +171,31 @@ printf '%s\\n' "$1" >> "$RETRY_FIXTURE/delays"
         self.assertEqual(delays, [])
 
 
+class AndroidSdkInstallTests(unittest.TestCase):
+    def test_sdk_install_retries_and_propagates_failure(self):
+        packages = ['platform-tools', 'platforms;android-36', 'ndk;27.2.12479018']
+        for failures, attempts, status in [(0, 1, 0), (1, 2, 0), (3, 3, 7)]:
+            with self.subTest(failures=failures), tempfile.TemporaryDirectory() as folder:
+                tmp = Path(folder)
+                for name, body in {
+                    'sdkmanager': """echo attempt >> calls
+printf '%s\\n' "$@" >> args
+if (( $(wc -l < calls) <= FAILURES )); then exit 7; fi""",
+                    'sleep': 'echo "$1" >> delays',
+                }.items():
+                    (tmp/name).write_text('#!/usr/bin/env bash\n' + body + '\n')
+                    (tmp/name).chmod(0o755)
+                env = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'],
+                           FAILURES=str(failures))
+                result = subprocess.run(['bash', ROOT/'tools/ci/install_android_sdk.sh', *packages],
+                                        cwd=tmp, env=env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual((tmp/'args').read_text().splitlines(), packages * attempts)
+                delays = tmp/'delays'
+                self.assertEqual(delays.read_text().splitlines() if delays.exists() else [],
+                                 ['10', '20'][:attempts - 1])
+
+
 class EmulatorWrapperTests(unittest.TestCase):
     def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:

@@ -10,19 +10,11 @@ case "$ABI" in
   *) echo 'ARM launch evidence requires a matching device.' >&2; exit 1;;
 esac
 mkdir -p "$OUT"
-install_sdk_packages() {
-  local attempt
-  for attempt in 1 2 3; do
-    if sdkmanager "$@"; then return 0; fi
-    echo "Android SDK installation failed (attempt $attempt/3): $*" >&2
-    if (( attempt < 3 )); then sleep "$((attempt * 10))"; fi
-  done
-  return 1
-}
-install_sdk_packages "emulator" "$IMAGE"
+sdk_install="$(dirname "$0")/install_android_sdk.sh"
+bash "$sdk_install" "emulator" "$IMAGE"
 # Pin a known command-line tools release: newer preview tools have failed while
 # reading the optional devices.xml in otherwise valid Google system images.
-install_sdk_packages 'cmdline-tools;16.0'
+bash "$sdk_install" 'cmdline-tools;16.0'
 AVDMANAGER="${LMG_AVDMANAGER:-${ANDROID_SDK_ROOT:?}/cmdline-tools/16.0/bin/avdmanager}"
 export ANDROID_AVD_HOME="$(mktemp -d "${TMPDIR:-/tmp}/lmg-avd.XXXXXX")"
 # Keep multi-gigabyte emulator disks out of diagnostic artifacts.
