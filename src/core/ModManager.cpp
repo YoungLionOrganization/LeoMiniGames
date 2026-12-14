@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ModManager.h"
 #include "NetworkSafety.h"
+#include "PackageDownloadQueue.h"
 #include "CatalogPages.h"
 #include "PackagePaths.h"
 #include <QScopeGuard>
@@ -144,17 +145,20 @@ struct ModManager::Impl
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
     CatalogPages pages;
+    std::shared_ptr<PackageDownloadQueue> queue;
     // Refresh is blocked while a ticket or transfer owns its model row.
     QHash<int, QNetworkReply *> pending;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
 };
 
-ModManager::ModManager(AppPaths *paths, SettingsManager *settings, QObject *parent, QNetworkAccessManager *network)
+ModManager::ModManager(AppPaths *paths, SettingsManager *settings, QObject *parent, QNetworkAccessManager *network,
+    std::shared_ptr<PackageDownloadQueue> queue)
     : QAbstractListModel(parent),
       m_paths(paths),
       m_settings(settings),
       m_impl(std::make_unique<Impl>(this, network))
 {
+    m_impl->queue = queue ? std::move(queue) : std::make_shared<PackageDownloadQueue>();
     loadInstalled();
     QDirIterator pending(m_paths->mods(), {QStringLiteral("*.part")}, QDir::Files, QDirIterator::Subdirectories);
     int inspected = 0;
@@ -164,7 +168,10 @@ ModManager::ModManager(AppPaths *paths, SettingsManager *settings, QObject *pare
     }
 }
 
-ModManager::~ModManager() = default;
+ModManager::~ModManager()
+{
+    m_impl->queue->release(this);
+}
 
 int ModManager::rowCount(const QModelIndex &parent) const
 {
@@ -315,6 +322,7 @@ void ModManager::failEntry(int row, const QString &message)
 {
     if (row < 0 || row >= m_entries.size())
         return;
+    m_impl->queue->release(this, row);
     Entry &entry = m_entries[row];
     entry.state = QStringLiteral("error");
     entry.operationError = message;
@@ -542,13 +550,16 @@ void ModManager::cancelDownload(const QString &id)
     const int row = indexOf(id);
     if (row < 0) return;
     auto *reply = m_impl->pending.take(row);
-    if (!reply) return;
+    if (!reply && m_entries.at(row).state != QStringLiteral("resolving")) return;
+    m_impl->queue->release(this, row);
 
     // abort() may emit finished synchronously. Retire all manager callbacks first.
-    reply->disconnect(this);
     const auto job = m_impl->downloads.take(reply);
-    reply->abort();
-    reply->deleteLater();
+    if (reply) {
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
     if (job) {
         job->file.close();
         if (QFile::exists(job->partPath) && !QFile::remove(job->partPath)) {
@@ -604,13 +615,20 @@ void ModManager::install(const QString &id)
     entry.operationError.clear();
     entry.progress = 0.0;
 
-    const QUrl directUrl(entry.downloadUrl);
-    if (directUrl.isValid() && directUrl.scheme() == QStringLiteral("https") && !directUrl.host().isEmpty()) {
-        startPackageDownload(row, directUrl, entry.sha256, entry.sizeBytes);
-        return;
-    }
+    if (!m_impl->queue->submit(this, row, entry.sizeBytes, [this, row] {
+        const Entry &entry = m_entries.at(row);
+        const QUrl directUrl(entry.downloadUrl);
+        if (directUrl.isValid() && directUrl.scheme() == QStringLiteral("https") && !directUrl.host().isEmpty()) {
+            startPackageDownload(row, directUrl, entry.sha256, entry.sizeBytes);
+            return;
+        }
 
-    requestDownloadTicket(row);
+        requestDownloadTicket(row);
+    })) {
+        failEntry(row, tr("Package exceeds the temporary download budget."));
+    } else if (m_impl->queue->waiting(this, row)) {
+        updateRow(row, {StateRole, ErrorRole, ProgressRole});
+    }
 }
 
 void ModManager::requestDownloadTicket(int row)
@@ -811,6 +829,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
 
         if (job->row < 0 || job->row >= m_entries.size()) {
             QFile::remove(job->partPath);
+            m_impl->queue->release(this, job->row);
             return;
         }
 
@@ -878,6 +897,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
                 entry.installedEntry = previousEntry;
                 entry.installedMountRoot = previousMountRoot;
                 entry.state = QStringLiteral("installed");
+                m_impl->queue->release(this, job->row);
                 entry.operationError = QStringLiteral("%1 Previous version restored.").arg(message);
                 updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole});
             } else {
@@ -916,6 +936,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             QDir().rmdir(oldVersionDir);
         }
 
+        m_impl->queue->release(this, job->row);
         updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole, IconUrlRole});
         emit modInstalled(entry.id);
     });

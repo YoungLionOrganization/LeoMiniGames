@@ -245,6 +245,8 @@ Modern packages should use the documented SDK surface rather than discovering ho
 
 ## RCC package contract
 
+Mod and theme downloads share a first-in, first-out queue. Up to two transfers run at once, with a combined 64 MiB limit for declared package bytes in flight. This limit excludes installed files and extraction overhead.
+
 In the Mods catalog or Installed tab, select **Cancel** while a mod download is being prepared or transferred. This discards the partial download and keeps the installed version. You can retry immediately. Cancellation is disabled once installation starts.
 
 Canonical layout:
