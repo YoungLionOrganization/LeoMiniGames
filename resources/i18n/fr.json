@@ -1,5 +1,4 @@
 {
-  "Use %1 for updates.": "Utilisez %1 pour les mises à jour.",
   "Could not save settings. Check storage and try again.": "Impossible d’enregistrer les paramètres. Vérifiez le stockage et réessayez.",
   "Settings": "Paramètres",
   "Mods": "Mods",
@@ -48,6 +47,7 @@
   "Check for updates": "Rechercher des mises à jour",
   "Open updater": "Ouvrir le programme de mise à jour",
   "Download update": "Télécharger la mise à jour",
+  "Use %1 for updates.": "Utilisez %1 pour les mises à jour.",
   "Release notes": "Notes de version",
   "Check LeoMiniGames Update Service for application updates.": "Rechercher les mises à jour via le service de mise à jour LeoMiniGames.",
   "Portable build · updates download through LeoMiniGames Update Service.": "Version portable · les mises à jour sont téléchargées via le service de mise à jour LeoMiniGames.",

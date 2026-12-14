@@ -1,5 +1,4 @@
 {
-  "Use %1 for updates.": "Usa %1 para las actualizaciones.",
   "Could not save settings. Check storage and try again.": "No se pudieron guardar los ajustes. Comprueba el almacenamiento e inténtalo de nuevo.",
   "Settings": "Ajustes",
   "Mods": "Mods",
@@ -48,6 +47,7 @@
   "Check for updates": "Buscar actualizaciones",
   "Open updater": "Abrir actualizador",
   "Download update": "Descargar actualización",
+  "Use %1 for updates.": "Usa %1 para las actualizaciones.",
   "Release notes": "Notas de la versión",
   "Check LeoMiniGames Update Service for application updates.": "Buscar actualizaciones mediante el servicio de actualizaciones de LeoMiniGames.",
   "Portable build · updates download through LeoMiniGames Update Service.": "Versión portátil · las actualizaciones se descargan mediante el servicio de actualizaciones de LeoMiniGames.",
