@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "UpdateService.h"
+#include "LinuxPackage.h"
 #include "NetworkSafety.h"
 #include "SemVer.h"
 #include "SettingsManager.h"
@@ -106,6 +107,15 @@ bool UpdateService::maintenanceAvailable() const
 QString UpdateService::installType() const
 {
     return maintenanceAvailable() ? QStringLiteral("installer") : QStringLiteral("portable");
+}
+
+QString UpdateService::linuxPackage() const
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    return LinuxPackage::detect(QCoreApplication::applicationFilePath(), QProcessEnvironment::systemEnvironment());
+#else
+    return QString{};
+#endif
 }
 
 void UpdateService::setChannel(const QString &channel)

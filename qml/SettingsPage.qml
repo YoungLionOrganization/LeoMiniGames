@@ -296,7 +296,9 @@ Item {
 
                     Text {
                         width: parent.width
-                        text: Updates.maintenanceAvailable
+                        text: Updates.linuxPackage.length > 0
+                              ? qsTr("Use %1 for updates.").arg(Updates.linuxPackage)
+                              : Updates.maintenanceAvailable
                               ? qsTr("Installed build · updates are applied by LeoMiniGames Maintenance.")
                               : qsTr("Package updates · choose the matching platform, architecture and installation format.")
                         color: Constants.textMuted
@@ -313,7 +315,7 @@ Item {
                             onClicked: Updates.checkForUpdates()
                         }
                         BronzeButton {
-                            visible: Updates.updateAvailable
+                            visible: Updates.updateAvailable && Qt.platform.os !== "linux"
                             text: Updates.maintenanceAvailable ? qsTr("Open updater") : qsTr("Download update")
                             onClicked: Updates.openUpdate()
                         }

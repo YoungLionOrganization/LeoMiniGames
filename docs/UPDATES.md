@@ -55,6 +55,10 @@ Windows Qt Installer Framework installations use only backend repository URLs:
 
 Other platforms do not use a QtIFW repository. Linux desktop clients open the validated backend release page so the user can select their distribution, architecture and installed package format. The metadata request does not identify the distribution or distinguish native packages from Flatpak, so its generic recommended binary is not sufficient for Linux upgrades. Other clients open the recommended backend download or release page. The platform package is then installed by its usual method. The `updates` branch is not a mirror of all public assets.
 
+Linux Settings shows the local package format when known. Use **Release notes** to view the approved release page. For DEB, RPM or Arch, install the matching distribution and architecture package with the same package manager. Native builds carry a format marker under `/usr/share/leominigames/`. Flatpak and Snap users should use the same bundle source or store. Replace portable AppImage or extracted AppDir builds with their matching format, or rerun Setup.run for a user installation. See [installation instructions](INSTALLATION.md).
+
+These hints use local layout and sandbox identifiers only. Older or conflicting native markers and unrecognized layouts retain generic package selection. Linux does not launch QtIFW or run package commands. No package hints are sent to the update service.
+
 The guarded `Publish Release` workflow still publishes the generated QtIFW repository to the repository's internal `updates` branch while GitHub remains the configured upstream. Moving that storage later does not require a LeoMiniGames client update as long as the backend routes above remain stable.
 
 ## Stable and Preview
