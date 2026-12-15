@@ -321,7 +321,7 @@ Installation is a recoverable transaction: inspect metadata without execution, v
 
 ### 5.3 Limit RCC expanded resource bytes
 
-**Contract:** Limit RCC expanded resource bytes. Resolve the linked issue's requirements against current source; do not infer completion from issue status.
+**Contract:** Limit RCC packages and stored data to 64 MiB, expanded resources to 128 MiB, files to 10,000 and paths to 32 directory levels. Inspect Qt resource sizes before opening content. Apply the per-file limits in docs/PLUGIN_FORMAT.md.
 
 **Acceptance:** Bound compressed and expanded totals, individual sizes, counts, nesting and checked arithmetic before allocation or mount.
 
