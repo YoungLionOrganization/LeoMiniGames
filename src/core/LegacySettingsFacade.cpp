@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "LegacySettingsFacade.h"
+#include "GameSettings.h"
 #include "SettingsManager.h"
 #include <QtGlobal>
 #include <QStringList>
@@ -92,8 +93,18 @@ void LegacySettingsFacade::setValue(const QString &key, const QVariant &value)
     if (!m_settings)
         return;
     const QString mapped = storageKey(key);
-    if (!mapped.isEmpty())
-        m_settings->setValue(mapped, value);
+    if (mapped.isEmpty()) return;
+
+    // QSettings collapses repeated separators, so check the same logical key.
+    const QString prefix = QStringLiteral("games/%1/settings/").arg(m_gameId);
+    const QString normalized = mapped.split(QLatin1Char('/'), Qt::SkipEmptyParts).join(QLatin1Char('/'));
+    if (normalized.startsWith(prefix)) {
+        GameSettings game(m_settings);
+        game.activate(m_gameId);
+        game.setValue(normalized.mid(prefix.size()), value);
+        return;
+    }
+    m_settings->setValue(mapped, value);
 }
 
 bool LegacySettingsFacade::contains(const QString &key) const
