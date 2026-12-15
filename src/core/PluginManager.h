@@ -46,6 +46,7 @@ public:
     Q_INVOKABLE QString nameFor(const QString &id) const;
     Q_INVOKABLE QString descriptionFor(const QString &id) const;
     Q_INVOKABLE void reload();
+    void startupComplete();
     QObject *createGame(const QString &id, QObject *parent);
     QUrl entryUrl(const QString &id) const;
 
@@ -63,6 +64,12 @@ private:
     void registerPlugin(QObject *object, bool builtIn, const QJsonObject &loaderMetadata = QJsonObject{});
     void addError(const QString &message);
 
+    void loadExternalPlugins();
+    void clearStartupMarker();
+    QString m_marker;
+    bool m_safeMode = false;
+    bool m_started = false;
+    bool m_loading = false;
     AppPaths *m_paths = nullptr;
     std::vector<Entry> m_entries;
     std::vector<std::unique_ptr<QPluginLoader>> m_dynamicLoaders;
