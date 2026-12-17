@@ -9,6 +9,7 @@
 #include "core/GameResources.h"
 #include "core/GameRuntime.h"
 #include "core/GameAudio.h"
+#include "core/GameInputSession.h"
 #include "core/GameLifecycleFacade.h"
 #include "core/AppController.h"
 #include "core/LegacyAppFacade.h"
@@ -66,8 +67,9 @@ int main(int argc, char **argv) {
     GameSettings gameSettings(&settings); LegacySettingsFacade legacySettings(&settings); LegacyAudioFacade legacyAudio(nullptr);
     LanguageManager language(&settings); LegacyLanguageFacade legacyLanguage(&language);
     GameThemeFacade theme(nullptr); GameResources resources; GameRuntime gameRuntime;
+    GameInput gameInput;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
@@ -87,13 +89,30 @@ int main(int argc, char **argv) {
         auto *legacyMixer = scope->contextProperty("Audio").value<QObject *>();
         auto *audio = scope->contextProperty("GameAudio").value<QObject *>();
         check(audio && audio != &gameAudio, "modern mixer isolated");
-        const auto &api = GameAudio::staticMetaObject;
-        for (int i = api.methodOffset(); i < api.methodCount(); ++i) {
-            const auto method = api.method(i);
-            const int index = audio->metaObject()->indexOfMethod(method.methodSignature().constData());
-            check(index >= 0 && audio->metaObject()->method(index).returnMetaType() == method.returnMetaType(),
-                  "session preserves audio invokables and signals");
-        }
+        auto *input = scope->contextProperty("GameInput").value<QObject *>();
+        auto *sessionInput = qobject_cast<GameInputSession *>(input);
+        check(sessionInput, "engine owns input facade");
+        int presses = 0;
+        QObject listener;
+        QObject::connect(sessionInput, &GameInputSession::actionPressed, &listener,
+                         [&](const QString &, qreal) { ++presses; });
+        check(QMetaObject::invokeMethod(input, "press", Qt::DirectConnection,
+            Q_ARG(QString, "jump")), "active press accepted");
+        check(gameInput.isPressed("jump"), "active press reaches host");
+        check(presses == 1, "active session receives host event once");
+        check(QMetaObject::invokeMethod(input, "reset", Qt::QueuedConnection), "queue old reset");
+        check(QMetaObject::invokeMethod(input, "press", Qt::QueuedConnection,
+            Q_ARG(QString, "jump")), "queue old press");
+        const auto checkApi = [&](QObject *service, const QMetaObject &api) {
+            for (int i = api.methodOffset(); i < api.methodCount(); ++i) {
+                const auto method = api.method(i);
+                const int index = service->metaObject()->indexOfMethod(method.methodSignature().constData());
+                check(index >= 0 && service->metaObject()->method(index).returnMetaType() == method.returnMetaType(),
+                      "session preserves invokables and signals");
+            }
+        };
+        checkApi(audio, GameAudio::staticMetaObject);
+        checkApi(input, GameInput::staticMetaObject);
         check(QMetaObject::invokeMethod(audio, "setVolume", Qt::DirectConnection,
             Q_ARG(QString, "music"), Q_ARG(qreal, 0.5)), "active audio control");
         check(gameAudio.volume("music") == 0.5, "active control reaches host mixer");
@@ -113,7 +132,13 @@ int main(int argc, char **argv) {
         gameSettings.setValue("preserve", 7);
         gameAudio.activate("replacement", true);
         gameAudio.setVolume("music", 0.75);
+        gameInput.reset();
+        gameInput.press("run");
+        check(presses == 1, "retired session no longer receives host events");
+        check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(gameInput.isPressed("run"), "retired reset cannot release replacement input");
+        check(!gameInput.isPressed("jump"), "retired press cannot inject replacement input");
         check(gameAudio.volume("music") == 0.75, "retired volume change rejected");
         check(legacyMixer && legacyMixer != &legacyAudio, "legacy audio isolated");
         check(delivered == 2, "both queued callbacks ran");
