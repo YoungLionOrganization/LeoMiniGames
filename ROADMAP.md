@@ -199,6 +199,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 ### 15. Cross-platform build and physical QA (P0)
 
 - [ ] 15.0 Cross-platform build and physical QA — [Architecture L933–L937](ARCHITECTURE.md#L933-L937)
+  - Android host dependency evidence from 86b6cad555ced8ca76246d6593f70500d7ee2159. The Microsoft feed returned HTTP 403 in #136 job 152829151504. tools/ci/install_android_openssl_deps.sh scopes APT to Ubuntu sources. On Debian 13, python3 tests/test_ci_scripts.py passed 24 tests including update failure propagation. APT --print-uris selected only the synthetic Ubuntu host. Ubuntu 24.04 runner verification pending.
   - [ ] 15.1 Retain C++20 and Qt 6.8 source floor — [Architecture L939–L941](ARCHITECTURE.md#L939-L941)
     - [x] 15.1.1 Declare C++20 and Qt 6.8 source floor in CMake — baseline: CMakeLists.txt declares C++20 and Qt 6.8 — [Architecture L943–L947](ARCHITECTURE.md#L943-L947)
     - [ ] 15.1.2 Verify retain C++20 and Qt 6.8 source floor against current source — [Architecture L949–L951](ARCHITECTURE.md#L949-L951)
