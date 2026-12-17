@@ -6,6 +6,7 @@
 #include "GameSettings.h"
 #include "GameAudioSession.h"
 #include "GameInputSession.h"
+#include "GameProgressSession.h"
 #include "LegacyAudioFacade.h"
 #include "GameSaveSession.h"
 #include "GameSave.h"
@@ -67,7 +68,14 @@ struct ExternalGameRuntime::Impl
 
     template<class T> QObject *bind(T *host)
     {
-        auto *session = host->createSession(engine);
+        return bind(host, host->createSession(engine));
+    }
+    template<class Session, class Host> QObject *wrap(Host *host)
+    {
+        return bind(host, new Session(host, engine));
+    }
+    template<class Session> QObject *bind(QObject *host, Session *session)
+    {
         retirements.append([guard = QPointer(session)] {
             if (guard) guard->retire();
         });
@@ -167,6 +175,12 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
             service = m_impl->bind(input);
         else if (auto *save = qobject_cast<GameSave *>(service))
             service = m_impl->bind(save);
+        else if (auto *stats = qobject_cast<GameStats *>(service))
+            service = m_impl->wrap<GameStatsSession>(stats);
+        else if (auto *awards = qobject_cast<Achievements *>(service))
+            service = m_impl->wrap<AchievementsSession>(awards);
+        else if (auto *events = qobject_cast<GameEvents *>(service))
+            service = m_impl->wrap<GameEventsSession>(events);
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);

@@ -1,4 +1,5 @@
 #include "core/AppPaths.h"
+#include "core/GameProgressSession.h"
 #include "core/SettingsManager.h"
 #include "core/LegacySettingsFacade.h"
 #include "core/GameSettings.h"
@@ -68,14 +69,19 @@ int main(int argc, char **argv) {
     LanguageManager language(&settings); LegacyLanguageFacade legacyLanguage(&language);
     GameThemeFacade theme(nullptr); GameResources resources; GameRuntime gameRuntime;
     GameInput gameInput;
+    GameStats stats(&paths);
+    Achievements achievements(&paths);
+    GameEvents events;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
         check(RccPackageInspector::mount(package,inspected),"legacy mount");
         const QString id=inspected.packageId;
         diagnostics.activate(id,"fixture","ExternalRcc"); legacySettings.activate(id);gameSettings.activate(id);legacyAudio.activate(id);gameAudio.activate(id,true);resources.activate(id);
+        stats.activate(id);
+        achievements.activate(id);
         save.activate(id,"fixture",inspected.manifest.value(QStringLiteral("save_version")).toInt(1));
         const QUrl entry(QStringLiteral("qrc:/mods/%1/%2").arg(id,inspected.entryPath));
         controller.openExternalSession(id,entry,"fixture");
@@ -113,6 +119,31 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *metrics = scope->contextProperty("GameStats").value<QObject *>();
+        auto *awards = scope->contextProperty("Achievements").value<QObject *>();
+        auto *bus = scope->contextProperty("GameEvents").value<QObject *>();
+        check(metrics && awards && bus, "progress services available");
+        checkApi(metrics, GameStats::staticMetaObject);
+        checkApi(awards, Achievements::staticMetaObject);
+        checkApi(bus, GameEvents::staticMetaObject);
+        int eventCount = 0;
+        int received = 0;
+        auto *sessionBus = qobject_cast<GameEventsSession *>(bus);
+        check(sessionBus, "session-local event bus");
+        QObject::connect(sessionBus, &GameEventsSession::eventEmitted, &listener,
+                         [&](const QString &, const QVariant &) { ++received; });
+        QObject::connect(&events, &GameEvents::eventEmitted, &listener,
+                         [&](const QString &, const QVariant &) { ++eventCount; });
+        check(QMetaObject::invokeMethod(bus, "emitEvent", Qt::DirectConnection, Q_ARG(QString, "live"))
+              && eventCount == 1 && received == 1, "active event delivered once");
+        check(QMetaObject::invokeMethod(metrics, "increment", Qt::DirectConnection, Q_ARG(QString, "wins"))
+              && stats.counter("wins") == 1, "active score recorded");
+        check(QMetaObject::invokeMethod(awards, "unlock", Qt::DirectConnection, Q_ARG(QString, "first"))
+              && achievements.isUnlocked("first"), "active award recorded");
+        check(QMetaObject::invokeMethod(bus, "emitEvent", Qt::QueuedConnection, Q_ARG(QString, "late"))
+              && QMetaObject::invokeMethod(metrics, "increment", Qt::QueuedConnection, Q_ARG(QString, "wins"))
+              && QMetaObject::invokeMethod(awards, "unlock", Qt::QueuedConnection, Q_ARG(QString, "first")),
+              "queue retired event and progress");
         auto *storage = scope->contextProperty("GameSave").value<QObject *>();
         auto *sessionSave = qobject_cast<GameSaveSession *>(storage);
         check(sessionSave && sessionSave->gameId() == id, "active save service bound to game");
@@ -133,6 +164,18 @@ int main(int argc, char **argv) {
         }, Qt::QueuedConnection);
         QMetaObject::invokeMethod(modern, [modern, &delivered] { ++delivered; modern->clear(); }, Qt::QueuedConnection);
         controller.closeGame();
+        stats.activate("replacement");
+        achievements.activate("replacement");
+        events.emitEvent("replacement");
+        check(received == 1, "retired listener disconnected");
+        check(metrics->property("gameId").toString().isEmpty() && awards->property("gameId").toString().isEmpty(),
+              "retired progress services hide the next game");
+        GameStats persistedStats(&paths);
+        Achievements persistedAwards(&paths);
+        persistedStats.activate(id);
+        persistedAwards.activate(id);
+        check(persistedStats.counter("wins") == 1 && persistedAwards.isUnlocked("first"),
+              "active progress survives reopening");
         save.activate("replacement", "1", 1);
         save.set("coins", 9);
         check(sessionSave->gameId().isEmpty(), "retired save hides replacement identity");
@@ -149,6 +192,9 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(eventCount == 2, "retired event suppressed");
+        check(stats.counter("wins") == 0, "retired win ignored");
+        check(!achievements.isUnlocked("first"), "retired unlock ignored");
         check(save.get("coins").toInt() == 9, "retired write cannot change replacement save");
         check(gameInput.isPressed("run"), "retired reset cannot release replacement input");
         check(!gameInput.isPressed("jump"), "retired press cannot inject replacement input");
