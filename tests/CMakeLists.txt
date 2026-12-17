@@ -308,3 +308,8 @@ target_link_libraries(test_virtual_joystick PRIVATE lmg_core Qt6::Core Qt6::Gui 
 target_compile_definitions(test_virtual_joystick PRIVATE LMG_JOYSTICK_SOURCE="${CMAKE_SOURCE_DIR}/qml/VirtualJoystick.qml")
 add_test(NAME virtual_joystick_ownership COMMAND test_virtual_joystick)
 set_tests_properties(virtual_joystick_ownership PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+
+add_executable(test_game_network test_game_network.cpp)
+target_link_libraries(test_game_network PRIVATE lmg_core)
+add_test(NAME game_network_budget COMMAND test_game_network)
+set_tests_properties(game_network_budget PROPERTIES TIMEOUT 30)
