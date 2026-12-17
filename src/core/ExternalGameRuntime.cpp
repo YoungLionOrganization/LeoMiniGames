@@ -7,6 +7,7 @@
 #include "GameAudioSession.h"
 #include "GameInputSession.h"
 #include "LegacyAudioFacade.h"
+#include "GameSaveSession.h"
 #include "GameSave.h"
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -164,6 +165,8 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
             service = m_impl->bind(audio);
         else if (auto *input = qobject_cast<GameInput *>(service))
             service = m_impl->bind(input);
+        else if (auto *save = qobject_cast<GameSave *>(service))
+            service = m_impl->bind(save);
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);

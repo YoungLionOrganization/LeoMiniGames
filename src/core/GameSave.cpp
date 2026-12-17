@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameSave.h"
+#include "GameSaveSession.h"
 #include "AppPaths.h"
 #include "PackagePaths.h"
 
@@ -634,3 +635,8 @@ void GameSave::activate(const QString &gameId, const QString &gameVersion, int s
 
 bool GameSave::hasStoredSlot(const QString &slot) const { const QString path = slotPath(slot); return !path.isEmpty() && (QFile::exists(path) || QFile::exists(backupPath(slot))); }
 void GameSave::protectSlot(const QString &slot, const QString &reason) { m_blockedSlots.insert(slot); setError(reason); }
+
+GameSaveSession *GameSave::createSession(QObject *owner)
+{
+    return new GameSaveSession(this, owner);
+}

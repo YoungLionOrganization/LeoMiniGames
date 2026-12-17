@@ -14,7 +14,7 @@
 #include "core/AppController.h"
 #include "core/LegacyAppFacade.h"
 #include "core/ExternalGameRuntime.h"
-#include "core/GameSave.h"
+#include "core/GameSaveSession.h"
 #include "core/GameLifecycle.h"
 #include "core/PluginDiagnostics.h"
 #include "core/RccPackageInspector.h"
@@ -113,6 +113,12 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *storage = scope->contextProperty("GameSave").value<QObject *>();
+        auto *sessionSave = qobject_cast<GameSaveSession *>(storage);
+        check(sessionSave && sessionSave->gameId() == id, "active save service bound to game");
+        checkApi(storage, GameSave::staticMetaObject);
+        check(QMetaObject::invokeMethod(storage, "set", Qt::QueuedConnection,
+            Q_ARG(QString, "coins"), Q_ARG(QVariant, QVariant(0))), "queue previous game write");
         check(QMetaObject::invokeMethod(audio, "setVolume", Qt::DirectConnection,
             Q_ARG(QString, "music"), Q_ARG(qreal, 0.5)), "active audio control");
         check(gameAudio.volume("music") == 0.5, "active control reaches host mixer");
@@ -127,6 +133,12 @@ int main(int argc, char **argv) {
         }, Qt::QueuedConnection);
         QMetaObject::invokeMethod(modern, [modern, &delivered] { ++delivered; modern->clear(); }, Qt::QueuedConnection);
         controller.closeGame();
+        save.activate("replacement", "1", 1);
+        save.set("coins", 9);
+        check(sessionSave->gameId().isEmpty(), "retired save hides replacement identity");
+        check(sessionSave->get("coins", -1).toInt() == -1, "retired save returns fallback");
+        check(!sessionSave->forceSave("stale") && !save.hasStoredSlot("stale"),
+              "retired save cannot create a slot");
         legacySettings.activate("replacement");
         gameSettings.activate("replacement");
         gameSettings.setValue("preserve", 7);
@@ -137,6 +149,7 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(save.get("coins").toInt() == 9, "retired write cannot change replacement save");
         check(gameInput.isPressed("run"), "retired reset cannot release replacement input");
         check(!gameInput.isPressed("jump"), "retired press cannot inject replacement input");
         check(gameAudio.volume("music") == 0.75, "retired volume change rejected");
