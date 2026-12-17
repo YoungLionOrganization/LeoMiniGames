@@ -19,6 +19,34 @@ audio_capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio_capture)
 
 
+class AndroidOpenSslHostTests(unittest.TestCase):
+    def test_all_android_builds_use_scoped_apt(self):
+        for workflow in ('ci.yml', 'build-artifacts.yml'):
+            source = (ROOT/'.github/workflows'/workflow).read_text()
+            self.assertEqual(source.count('bash tools/ci/install_android_openssl_deps.sh'), 2)
+            self.assertNotIn('apt-get install -y patchelf perl make', source)
+
+    def test_only_ubuntu_sources_and_update_failure_stops_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp)/'sudo'
+            fake.write_text('#!/bin/bash\necho "$@"\n'
+                            'if [[ "${!#}" == update ]]; then exit "$UPDATE_RC"; fi\n')
+            fake.chmod(0o755)
+            for code in (0, 100):
+                run = subprocess.run(['bash', ROOT/'tools/ci/install_android_openssl_deps.sh'],
+                                     env=dict(os.environ, PATH=tmp+':'+os.environ['PATH'], UPDATE_RC=str(code)),
+                                     capture_output=True, text=True)
+                self.assertEqual(run.returncode, code, run.stderr)
+                lines = run.stdout.splitlines()
+                self.assertEqual(len(lines), 1 if code else 2)
+                for line in lines:
+                    self.assertIn('Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources', line)
+                    self.assertIn('Dir::Etc::sourceparts=-', line)
+                self.assertTrue(lines[0].endswith(' update'))
+                if not code:
+                    self.assertTrue(lines[1].endswith('install -y patchelf perl make'))
+
+
 class AudioCaptureTests(unittest.TestCase):
     def test_real_pcm_accepts_both_wave_polarities(self):
         self.assertEqual(audio_capture.validate(b'\x00\x20\x00\xe0'*100)['audible'], 200)
