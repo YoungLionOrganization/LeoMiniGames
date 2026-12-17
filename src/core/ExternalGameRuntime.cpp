@@ -4,6 +4,8 @@
 #include "LegacyAppFacade.h"
 #include "LegacySettingsFacade.h"
 #include "GameSettings.h"
+#include "GameAudioSession.h"
+#include "LegacyAudioFacade.h"
 #include "GameSave.h"
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -15,6 +17,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+#include <functional>
+#include <utility>
 
 class DeniedNetworkReply final : public QNetworkReply
 {
@@ -56,9 +60,18 @@ public: explicit RestrictedNamFactory(bool allowHttps):m_allowHttps(allowHttps){
 struct ExternalGameRuntime::Impl
 {
     QQmlEngine *engine = nullptr;
-    QPointer<LegacyAppFacade> sessionApp;
-    QPointer<LegacySettingsFacade> sessionSettings;
-    QPointer<GameSettings> sessionGameSettings;
+    QHash<QObject *, QObject *> sessions;
+    QList<std::function<void()>> retirements;
+
+    template<class T> QObject *bind(T *host)
+    {
+        auto *session = host->createSession(engine);
+        retirements.append([guard = QPointer(session)] {
+            if (guard) guard->retire();
+        });
+        sessions.insert(host, session);
+        return session;
+    }
     std::unique_ptr<RestrictedNamFactory> networkFactory;
     quint64 generation = 0;
     bool destroying = false;
@@ -74,18 +87,10 @@ void ExternalGameRuntime::setServices(const QHash<QString,QObject*>&services){m_
 void ExternalGameRuntime::unload()
 {
     const quint64 generation=++m_impl->generation;
-    if (m_impl->sessionApp) {
-        m_impl->sessionApp->retire();
-        m_impl->sessionApp.clear();
-    }
-    if (m_impl->sessionSettings) {
-        m_impl->sessionSettings->retire();
-        m_impl->sessionSettings.clear();
-    }
-    if (m_impl->sessionGameSettings) {
-        m_impl->sessionGameSettings->retire();
-        m_impl->sessionGameSettings.clear();
-    }
+    for (const auto &retire : std::as_const(m_impl->retirements))
+        retire();
+    m_impl->retirements.clear();
+    m_impl->sessions.clear();
     QPointer<QQuickItem> oldItem = m_item;
     QPointer<QQmlEngine> oldEngine = m_impl->engine;
     const auto oldFactory = std::shared_ptr<RestrictedNamFactory>(m_impl->networkFactory.release());
@@ -144,19 +149,18 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
     QQmlContext *context = m_impl->engine->rootContext();
     for (auto it = m_services.cbegin(); it != m_services.cend(); ++it) {
         QObject *service = it.value();
-        if (auto *app = qobject_cast<LegacyAppFacade *>(service)) {
-            if (!m_impl->sessionApp)
-                m_impl->sessionApp = app->createSession(m_impl->engine);
-            service = m_impl->sessionApp.data();
-        } else if (auto *legacy = qobject_cast<LegacySettingsFacade *>(service)) {
-            if (!m_impl->sessionSettings)
-                m_impl->sessionSettings = legacy->createSession(m_impl->engine);
-            service = m_impl->sessionSettings.data();
-        } else if (auto *settings = qobject_cast<GameSettings *>(service)) {
-            if (!m_impl->sessionGameSettings)
-                m_impl->sessionGameSettings = settings->createSession(m_impl->engine);
-            service = m_impl->sessionGameSettings.data();
-        }
+        if (auto *existing = m_impl->sessions.value(service))
+            service = existing;
+        else if (auto *app = qobject_cast<LegacyAppFacade *>(service))
+            service = m_impl->bind(app);
+        else if (auto *legacy = qobject_cast<LegacySettingsFacade *>(service))
+            service = m_impl->bind(legacy);
+        else if (auto *settings = qobject_cast<GameSettings *>(service))
+            service = m_impl->bind(settings);
+        else if (auto *legacyAudio = qobject_cast<LegacyAudioFacade *>(service))
+            service = m_impl->bind(legacyAudio);
+        else if (auto *audio = qobject_cast<GameAudio *>(service))
+            service = m_impl->bind(audio);
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);

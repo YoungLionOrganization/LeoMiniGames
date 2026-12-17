@@ -18,6 +18,7 @@
 #include "core/PluginDiagnostics.h"
 #include "core/RccPackageInspector.h"
 #include <QGuiApplication>
+#include <QMetaMethod>
 #include <QQuickItem>
 #include <QJSEngine>
 #include <QQmlEngine>
@@ -83,6 +84,21 @@ int main(int argc, char **argv) {
         check(legacy && modern, "both settings services available");
         modern->setValue("live", 42);
         check(gameSettings.value("live").toInt()==42, "active writes use host storage");
+        auto *legacyMixer = scope->contextProperty("Audio").value<QObject *>();
+        auto *audio = scope->contextProperty("GameAudio").value<QObject *>();
+        check(audio && audio != &gameAudio, "modern mixer isolated");
+        const auto &api = GameAudio::staticMetaObject;
+        for (int i = api.methodOffset(); i < api.methodCount(); ++i) {
+            const auto method = api.method(i);
+            const int index = audio->metaObject()->indexOfMethod(method.methodSignature().constData());
+            check(index >= 0 && audio->metaObject()->method(index).returnMetaType() == method.returnMetaType(),
+                  "session preserves audio invokables and signals");
+        }
+        check(QMetaObject::invokeMethod(audio, "setVolume", Qt::DirectConnection,
+            Q_ARG(QString, "music"), Q_ARG(qreal, 0.5)), "active audio control");
+        check(gameAudio.volume("music") == 0.5, "active control reaches host mixer");
+        check(QMetaObject::invokeMethod(audio, "setVolume", Qt::QueuedConnection,
+            Q_ARG(QString, "music"), Q_ARG(qreal, 0.0)), "queue volume change");
         int delivered = 0;
         const bool sound = settings.soundEnabled();
         QMetaObject::invokeMethod(legacy, [legacy, sound, &delivered] {
@@ -95,7 +111,11 @@ int main(int argc, char **argv) {
         legacySettings.activate("replacement");
         gameSettings.activate("replacement");
         gameSettings.setValue("preserve", 7);
+        gameAudio.activate("replacement", true);
+        gameAudio.setVolume("music", 0.75);
         QCoreApplication::processEvents();
+        check(gameAudio.volume("music") == 0.75, "retired volume change rejected");
+        check(legacyMixer && legacyMixer != &legacyAudio, "legacy audio isolated");
         check(delivered == 2, "both queued callbacks ran");
         check(settings.soundEnabled() == sound, "retired global preference rejected");
         check(!legacySettings.contains("stale"), "retired legacy write rejected");

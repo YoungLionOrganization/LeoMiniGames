@@ -4,6 +4,7 @@
 #include <QUrl>
 #include <memory>
 class AudioManager; class SettingsManager;
+class GameAudioSession;
 class GameAudio final : public QObject
 {
     Q_OBJECT
@@ -13,6 +14,7 @@ class GameAudio final : public QObject
 public:
     explicit GameAudio(AudioManager *legacy, SettingsManager *settings, QObject *parent=nullptr);
     ~GameAudio() override;
+    GameAudioSession *createSession(QObject *owner);
     bool ready() const { return true; }
     bool available() const;
     QString version() const { return QStringLiteral("0.7"); }
