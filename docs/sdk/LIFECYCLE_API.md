@@ -27,6 +27,8 @@ Host GameClock and GameAudio follow pause/resume. Your QML Timer/animations/requ
 
 Lifecycle.pause/resume can request a manual pause/resume. Do not call them recursively from their own callbacks. Use **App.closeGame()** to navigate out and run the host teardown; calling Lifecycle.close/unload alone is not navigation. External games do not receive attach(). Missing hooks are legal in legacy content.
 
-### External App lifetime
+### External App and settings lifetime
 
-Each external QML engine receives its own `App` facade. Once the host retires the session or unloads the engine, its game properties return empty values and `App.closeGame()` has no effect. This also applies when the next session uses the same game ID. A failed save that blocks closing keeps the current facade active. This guarantee applies to `App` only.
+Each external QML engine receives its own `App` facade. Once the host retires the session or unloads the engine, its game properties return empty values and `App.closeGame()` has no effect. This also applies when the next session uses the same game ID. A failed save that blocks closing keeps the current facade active.
+
+The engine also receives its own `Settings` and `GameSettings` objects. They use the active game’s storage and preserve its settings schema. On unload, both lose access to storage before deferred engine deletion. Queued writes, including changes to global sound preferences, and queued clears then have no effect.

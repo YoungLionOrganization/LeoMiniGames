@@ -2,6 +2,8 @@
 #include "ExternalGameRuntime.h"
 #include "PluginDiagnostics.h"
 #include "LegacyAppFacade.h"
+#include "LegacySettingsFacade.h"
+#include "GameSettings.h"
 #include "GameSave.h"
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -55,6 +57,8 @@ struct ExternalGameRuntime::Impl
 {
     QQmlEngine *engine = nullptr;
     QPointer<LegacyAppFacade> sessionApp;
+    QPointer<LegacySettingsFacade> sessionSettings;
+    QPointer<GameSettings> sessionGameSettings;
     std::unique_ptr<RestrictedNamFactory> networkFactory;
     quint64 generation = 0;
     bool destroying = false;
@@ -73,6 +77,14 @@ void ExternalGameRuntime::unload()
     if (m_impl->sessionApp) {
         m_impl->sessionApp->retire();
         m_impl->sessionApp.clear();
+    }
+    if (m_impl->sessionSettings) {
+        m_impl->sessionSettings->retire();
+        m_impl->sessionSettings.clear();
+    }
+    if (m_impl->sessionGameSettings) {
+        m_impl->sessionGameSettings->retire();
+        m_impl->sessionGameSettings.clear();
     }
     QPointer<QQuickItem> oldItem = m_item;
     QPointer<QQmlEngine> oldEngine = m_impl->engine;
@@ -136,6 +148,14 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
             if (!m_impl->sessionApp)
                 m_impl->sessionApp = app->createSession(m_impl->engine);
             service = m_impl->sessionApp.data();
+        } else if (auto *legacy = qobject_cast<LegacySettingsFacade *>(service)) {
+            if (!m_impl->sessionSettings)
+                m_impl->sessionSettings = legacy->createSession(m_impl->engine);
+            service = m_impl->sessionSettings.data();
+        } else if (auto *settings = qobject_cast<GameSettings *>(service)) {
+            if (!m_impl->sessionGameSettings)
+                m_impl->sessionGameSettings = settings->createSession(m_impl->engine);
+            service = m_impl->sessionGameSettings.data();
         }
         context->setContextProperty(it.key(), service);
     }

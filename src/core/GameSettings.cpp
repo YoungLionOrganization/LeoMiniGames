@@ -246,6 +246,21 @@ void GameSettings::clear()
     }
 }
 
+GameSettings *GameSettings::createSession(QObject *owner) const
+{
+    auto *session = new GameSettings(m_settings, owner);
+    session->activate(m_gameId, m_schema);
+    return session;
+}
+
+void GameSettings::retire()
+{
+    if (m_settings) disconnect(m_settings, nullptr, this, nullptr);
+    m_settings = nullptr;
+    m_gameId.clear();
+    m_schema.clear();
+}
+
 void GameSettings::activate(const QString &gameId, const QVariantMap &schema)
 {
     if (m_gameId == gameId && m_schema == schema)

@@ -39,6 +39,20 @@ LegacySettingsFacade::LegacySettingsFacade(SettingsManager *settings, QObject *p
 bool LegacySettingsFacade::soundEnabled() const { return m_settings && m_settings->soundEnabled(); }
 qreal LegacySettingsFacade::soundVolume() const { return m_settings ? m_settings->soundVolume() : 0.0; }
 bool LegacySettingsFacade::animationsEnabled() const { return !m_settings || m_settings->animationsEnabled(); }
+LegacySettingsFacade *LegacySettingsFacade::createSession(QObject *owner) const
+{
+    auto *session = new LegacySettingsFacade(m_settings, owner);
+    session->activate(m_gameId);
+    return session;
+}
+
+void LegacySettingsFacade::retire()
+{
+    if (m_settings) disconnect(m_settings, nullptr, this, nullptr);
+    m_settings = nullptr;
+    m_gameId.clear();
+}
+
 void LegacySettingsFacade::activate(const QString &gameId) { m_gameId = gameId.trimmed(); }
 
 bool LegacySettingsFacade::safeKey(const QString &key)

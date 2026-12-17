@@ -1,6 +1,7 @@
 #include "core/AppPaths.h"
 #include "core/SettingsManager.h"
 #include "core/LegacySettingsFacade.h"
+#include "core/GameSettings.h"
 #include "core/LegacyAudioFacade.h"
 #include "core/LegacyLanguageFacade.h"
 #include "core/LanguageManager.h"
@@ -61,22 +62,45 @@ int main(int argc, char **argv) {
     GameSave reopened(&paths);reopened.activate("migration_v07","1.0.0",2);check(reopened.load(),"migrated file reopens");check(reopened.get("coins").toInt()==8,"saved migrated payload");
     check(diagnostics.lastError().isEmpty(),"no QML errors");RccPackageInspector::unmount(file,inspection);
     SettingsManager settings(data.filePath("settings.ini"));
-    LegacySettingsFacade legacySettings(&settings); LegacyAudioFacade legacyAudio(nullptr);
+    GameSettings gameSettings(&settings); LegacySettingsFacade legacySettings(&settings); LegacyAudioFacade legacyAudio(nullptr);
     LanguageManager language(&settings); LegacyLanguageFacade legacyLanguage(&language);
     GameThemeFacade theme(nullptr); GameResources resources; GameRuntime gameRuntime;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
         check(RccPackageInspector::mount(package,inspected),"legacy mount");
         const QString id=inspected.packageId;
-        diagnostics.activate(id,"fixture","ExternalRcc"); legacySettings.activate(id);legacyAudio.activate(id);gameAudio.activate(id,true);resources.activate(id);
+        diagnostics.activate(id,"fixture","ExternalRcc"); legacySettings.activate(id);gameSettings.activate(id);legacyAudio.activate(id);gameAudio.activate(id,true);resources.activate(id);
         save.activate(id,"fixture",inspected.manifest.value(QStringLiteral("save_version")).toInt(1));
         const QUrl entry(QStringLiteral("qrc:/mods/%1/%2").arg(id,inspected.entryPath));
         controller.openExternalSession(id,entry,"fixture");
         check(runtime.load(&container,entry,id,false),"legacy QML creation");check(diagnostics.lastError().isEmpty(),"legacy services without QML errors");
-        controller.closeGame();QCoreApplication::processEvents();RccPackageInspector::unmount(package,inspected);
+        auto *scope = QQmlEngine::contextForObject(runtime.item());
+        auto *legacy = qobject_cast<LegacySettingsFacade *>(scope->contextProperty("Settings").value<QObject *>());
+        auto *modern = qobject_cast<GameSettings *>(scope->contextProperty("GameSettings").value<QObject *>());
+        check(legacy && modern, "both settings services available");
+        modern->setValue("live", 42);
+        check(gameSettings.value("live").toInt()==42, "active writes use host storage");
+        int delivered = 0;
+        const bool sound = settings.soundEnabled();
+        QMetaObject::invokeMethod(legacy, [legacy, sound, &delivered] {
+            ++delivered;
+            legacy->setValue("stale", 1);
+            legacy->setSoundEnabled(!sound);
+        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(modern, [modern, &delivered] { ++delivered; modern->clear(); }, Qt::QueuedConnection);
+        controller.closeGame();
+        legacySettings.activate("replacement");
+        gameSettings.activate("replacement");
+        gameSettings.setValue("preserve", 7);
+        QCoreApplication::processEvents();
+        check(delivered == 2, "both queued callbacks ran");
+        check(settings.soundEnabled() == sound, "retired global preference rejected");
+        check(!legacySettings.contains("stale"), "retired legacy write rejected");
+        check(gameSettings.value("preserve").toInt()==7, "retired modern clear rejected");
+        RccPackageInspector::unmount(package,inspected);
     }
     const QString modernFile=QString::fromLocal8Bit(argv[1])+"/v0_7_modern.rcc";
     const auto modernInspection=RccPackageInspector::inspect(modernFile);
