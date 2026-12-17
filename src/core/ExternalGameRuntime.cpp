@@ -170,11 +170,11 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
         else if (auto *legacyAudio = qobject_cast<LegacyAudioFacade *>(service))
             service = m_impl->bind(legacyAudio);
         else if (auto *audio = qobject_cast<GameAudio *>(service))
-            service = m_impl->bind(audio);
+            service = m_impl->wrap<GameAudioSession>(audio);
         else if (auto *input = qobject_cast<GameInput *>(service))
-            service = m_impl->bind(input);
+            service = m_impl->wrap<GameInputSession>(input);
         else if (auto *save = qobject_cast<GameSave *>(service))
-            service = m_impl->bind(save);
+            service = m_impl->wrap<GameSaveSession>(save);
         else if (auto *stats = qobject_cast<GameStats *>(service))
             service = m_impl->wrap<GameStatsSession>(stats);
         else if (auto *awards = qobject_cast<Achievements *>(service))

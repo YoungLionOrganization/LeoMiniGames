@@ -4,7 +4,6 @@
 #include <QHash>
 #include <QPointer>
 
-class GameInputSession;
 class GameInput final : public QObject
 {
     Q_OBJECT
@@ -12,7 +11,6 @@ class GameInput final : public QObject
     Q_PROPERTY(QString version READ version CONSTANT)
 public:
     explicit GameInput(QObject *parent = nullptr);
-    GameInputSession *createSession(QObject *owner);
     bool ready() const { return true; }
     QString version() const { return QStringLiteral("0.7"); }
     Q_INVOKABLE void press(const QString &action);

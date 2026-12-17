@@ -9,7 +9,6 @@
 class AppPaths;
 class QJSEngine;
 
-class GameSaveSession;
 class GameSave final : public QObject
 {
     Q_OBJECT
@@ -20,7 +19,6 @@ class GameSave final : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 public:
     explicit GameSave(AppPaths *paths, QObject *parent = nullptr);
-    GameSaveSession *createSession(QObject *owner);
     QString gameId() const;
     QString currentSlot() const;
     int schemaVersion() const;

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameAudio.h"
-#include "GameAudioSession.h"
 #include "AudioManager.h"
 #include "SettingsManager.h"
 #include <QDir>
@@ -92,9 +91,4 @@ void GameAudio::updateMusicVolume(){
     if(!m_impl->music)return;
     const qreal master=m_settings?(m_settings->soundEnabled()?m_settings->soundVolume():0.0):1.0;
     m_impl->music->setVolume(master*groupVolume(m_impl->musicGroup));
-}
-
-GameAudioSession *GameAudio::createSession(QObject *owner)
-{
-    return new GameAudioSession(this, owner);
 }

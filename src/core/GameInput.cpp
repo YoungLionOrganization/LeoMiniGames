@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameInput.h"
-#include "GameInputSession.h"
 #include <Qt>
 #include <QtGlobal>
 #include <QCoreApplication>
@@ -212,9 +211,4 @@ void GameInput::reset()
         emit actionValueChanged(key, 0.0);
         if (guard && ownsNotification(key, serial)) m_pendingNotifications.remove(key);
     }
-}
-
-GameInputSession *GameInput::createSession(QObject *owner)
-{
-    return new GameInputSession(this, owner);
 }
