@@ -205,6 +205,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 15.2 Qualify Qt 6.12 and release kit migration — [Architecture L954–L958](ARCHITECTURE.md#L954-L958)
   - [ ] 15.3 Resolve Android universal Maven 429 — [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) — [Architecture L960–L966](ARCHITECTURE.md#L960-L966)
   - [ ] 15.4 Resolve Android catalog HTTPS HTTP 403 — [#17](https://github.com/YoungLionOrganization/LeoMiniGames/issues/17) — [Architecture L968–L974](ARCHITECTURE.md#L968-L974)
+    - DNS handling evidence from 98ec7638707adaf7805d10a4499e41a5c9b9fa92. Android x86_64 job 152824261505 failed before TLS with HostNotFound. On Debian 13, python3 tests/test_ci_scripts.py passed 23 tests including simulated recovery, persistent DNS failure and a certificate failure in tools/ci/android_smoke_test.sh. Live HTTP 403 and device validation remain open.
   - [ ] 15.5 Qualify physical Android ARM and low-memory devices — [Architecture L976–L980](ARCHITECTURE.md#L976-L980)
   - [ ] 15.6 Qualify Linux package matrix — [Architecture L982–L986](ARCHITECTURE.md#L982-L986)
   - [ ] 15.7 Qualify Windows baseline/AVX2/ARM64 — [Architecture L988–L992](ARCHITECTURE.md#L988-L992)
