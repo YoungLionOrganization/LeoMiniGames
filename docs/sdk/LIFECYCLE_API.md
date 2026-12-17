@@ -26,3 +26,7 @@ Timer { interval: 1000; repeat: true; running: !sessionPaused; onTriggered: tick
 Host GameClock and GameAudio follow pause/resume. Your QML Timer/animations/requests still need game-specific gating. Read clocks for elapsed active time instead of wall-clock differences. GameInput resets on focus/background; do not replay stale held actions.
 
 Lifecycle.pause/resume can request a manual pause/resume. Do not call them recursively from their own callbacks. Use **App.closeGame()** to navigate out and run the host teardown; calling Lifecycle.close/unload alone is not navigation. External games do not receive attach(). Missing hooks are legal in legacy content.
+
+### External App lifetime
+
+Each external QML engine receives its own `App` facade. Once the host retires the session or unloads the engine, its game properties return empty values and `App.closeGame()` has no effect. This also applies when the next session uses the same game ID. A failed save that blocks closing keeps the current facade active. This guarantee applies to `App` only.

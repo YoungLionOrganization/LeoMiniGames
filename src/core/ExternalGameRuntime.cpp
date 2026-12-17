@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ExternalGameRuntime.h"
 #include "PluginDiagnostics.h"
+#include "LegacyAppFacade.h"
 #include "GameSave.h"
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -53,6 +54,7 @@ public: explicit RestrictedNamFactory(bool allowHttps):m_allowHttps(allowHttps){
 struct ExternalGameRuntime::Impl
 {
     QQmlEngine *engine = nullptr;
+    QPointer<LegacyAppFacade> sessionApp;
     std::unique_ptr<RestrictedNamFactory> networkFactory;
     quint64 generation = 0;
     bool destroying = false;
@@ -68,6 +70,10 @@ void ExternalGameRuntime::setServices(const QHash<QString,QObject*>&services){m_
 void ExternalGameRuntime::unload()
 {
     const quint64 generation=++m_impl->generation;
+    if (m_impl->sessionApp) {
+        m_impl->sessionApp->retire();
+        m_impl->sessionApp.clear();
+    }
     QPointer<QQuickItem> oldItem = m_item;
     QPointer<QQmlEngine> oldEngine = m_impl->engine;
     const auto oldFactory = std::shared_ptr<RestrictedNamFactory>(m_impl->networkFactory.release());
@@ -123,7 +129,17 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
     // QML singletons are created in the engine root context, not the entry
     // component's child context. Each game already owns an isolated engine;
     // publish the same restricted facades there so imported host modules work.
-    QQmlContext *context=m_impl->engine->rootContext();for(auto it=m_services.cbegin();it!=m_services.cend();++it)context->setContextProperty(it.key(),it.value());context->setContextProperty(QStringLiteral("ExternalGameId"),gameId);
+    QQmlContext *context = m_impl->engine->rootContext();
+    for (auto it = m_services.cbegin(); it != m_services.cend(); ++it) {
+        QObject *service = it.value();
+        if (auto *app = qobject_cast<LegacyAppFacade *>(service)) {
+            if (!m_impl->sessionApp)
+                m_impl->sessionApp = app->createSession(m_impl->engine);
+            service = m_impl->sessionApp.data();
+        }
+        context->setContextProperty(it.key(), service);
+    }
+    context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);
     QQmlComponent component(m_impl->engine,source,QQmlComponent::PreferSynchronous);
     const auto componentError=[&component] {
         QStringList errors;for(const QQmlError &error:component.errors())errors<<error.toString();

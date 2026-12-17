@@ -19,6 +19,8 @@
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QJSEngine>
+#include <QQmlEngine>
+#include <QQmlContext>
 #include <QTemporaryDir>
 #include <QCoreApplication>
 #include <QPointer>
@@ -43,10 +45,17 @@ int main(int argc, char **argv) {
     const QUrl url("qrc:/mods/migration_v07/Main.qml"); controller.openExternalSession("migration_v07",url,"1.0.0");
     check(runtime.load(&container,url,"migration_v07",false),"external engine creates game");
     QPointer<QObject> root=runtime.item();check(root && root->property("migrationSucceeded").toBool(),"migration runs in external engine");
+    auto *context = QQmlEngine::contextForObject(root.data());
+    check(context != nullptr, "external root has a QML context");
+    QPointer<LegacyAppFacade> sessionApp = qobject_cast<LegacyAppFacade *>(
+        context->contextProperty("App").value<QObject *>());
+    check(sessionApp && sessionApp != &facade && sessionApp->currentGameId()=="migration_v07",
+          "engine receives a session-local App");
     check(root->property("coins").toInt()==8,"migrated state returned");check(root->property("parentAttached").toBool(),"parent attached before onCompleted");
     check(root->property("loads").toInt()==1,"one lifecycle load");
     check(QMetaObject::invokeMethod(root,"requestClose",Qt::DirectConnection),"close from running JS callback");
     check(controller.currentGameId().isEmpty(),"session closed");check(root && root->property("closes").toInt()==1,"close hook once without deleting executing root");
+    check(sessionApp && sessionApp->currentGameId().isEmpty(), "App revoked before deferred teardown");
     check(root->property("saves").toInt()==1,"save hook once");
     QCoreApplication::processEvents();check(!root,"root retired after callback");
     GameSave reopened(&paths);reopened.activate("migration_v07","1.0.0",2);check(reopened.load(),"migrated file reopens");check(reopened.get("coins").toInt()==8,"saved migrated payload");
