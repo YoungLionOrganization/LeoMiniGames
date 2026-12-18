@@ -18,6 +18,8 @@ class GameThemeFacade final : public QObject
     Q_PROPERTY(int themeCount READ themeCount NOTIFY themesChanged)
 public:
     explicit GameThemeFacade(ThemeManager *theme,QObject *parent=nullptr);
+    GameThemeFacade *createSession(QObject *owner) const { return new GameThemeFacade(m_theme, owner); }
+    void retire();
     bool ready() const { return true; }
     QString version() const { return QStringLiteral("0.7"); }
     QString activeThemeId() const;

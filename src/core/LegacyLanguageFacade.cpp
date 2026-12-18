@@ -7,6 +7,12 @@ LegacyLanguageFacade::LegacyLanguageFacade(LanguageManager *language, QObject *p
     if (m_language)
         connect(m_language, &LanguageManager::languageChanged, this, &LegacyLanguageFacade::languageChanged);
 }
+void LegacyLanguageFacade::retire()
+{
+    if (m_language) disconnect(m_language, nullptr, this, nullptr);
+    m_language = nullptr;
+}
+
 QString LegacyLanguageFacade::language() const { return m_language ? m_language->language() : QStringLiteral("en"); }
 QVariantList LegacyLanguageFacade::availableLanguages() const { return m_language ? m_language->availableLanguages() : QVariantList{}; }
 QString LegacyLanguageFacade::text(const QString &source, const QString &dependency) const

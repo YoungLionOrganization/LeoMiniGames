@@ -11,6 +11,8 @@ class GameLoggerFacade final : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 public:
     explicit GameLoggerFacade(PluginDiagnostics *diagnostics, QObject *parent = nullptr);
+    GameLoggerFacade *createSession(QObject *owner) const { return new GameLoggerFacade(m_diagnostics, owner); }
+    void retire();
     QString lastError() const;
     Q_INVOKABLE void log(const QString &level, const QString &message);
     Q_INVOKABLE void log(const QString &level, const QString &message, const QString &source);
