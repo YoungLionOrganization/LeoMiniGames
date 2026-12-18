@@ -48,11 +48,11 @@ ThemeSurface {
     SystemPalette { id: focusPalette }
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 2
-        radius: Math.max(0, root.radius - 2)
+        anchors.margins: Constants.n("alias." + root.role + ".focusRingOffset")
+        radius: Math.max(0, root.radius - anchors.margins)
         color: "transparent"
         border.color: focusPalette.highlight
-        border.width: 2
+        border.width: Math.max(1, Constants.n("alias." + root.role + ".focusRingWidth"))
         visible: root.activeFocus && root.enabled
         z: 100
     }

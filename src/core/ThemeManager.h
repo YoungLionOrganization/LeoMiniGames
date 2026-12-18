@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
 #include <QVariantList>
@@ -74,8 +75,11 @@ private:
     };
 
     bool loadBuiltIn();
-    bool registerExternal(const QString &filePath);
-    bool loadExternalRecord(const QString &filePath, ThemeRecord *record);
+    bool registerExternal(const QString &filePath, const QString &expectedId = QString{});
+    bool commitIndex(const QJsonObject &files);
+    bool prepareIndex();
+    QString indexPath() const;
+    bool loadExternalRecord(const QString &filePath, ThemeRecord *record, const QString &expectedHash = QString{});
     bool validateThemeResources(const QString &resourceRoot, const QString &legacyId = QString{});
     bool parseDocument(const QByteArray &json, ThemeRecord *record, const QString &resourceRoot, const QString &filePath, bool builtIn);
     bool recordContainsKey(const ThemeRecord &record, const QString &key) const;
@@ -89,6 +93,9 @@ private:
 
     AppPaths *m_paths = nullptr;
     QHash<QString, ThemeRecord> m_records;
+    QJsonObject m_files;
+    QByteArray m_indexBytes;
+    bool m_reloading = false;
     QString m_activeId;
     QString m_defaultId = QStringLiteral("younglion.bronze-espresso");
     int m_revision = 0;

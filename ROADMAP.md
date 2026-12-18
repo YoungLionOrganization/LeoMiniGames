@@ -85,6 +85,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 5.6 Cancel package downloads — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
   - [ ] 5.7 Bound aggregate download resources — [#66](https://github.com/YoungLionOrganization/LeoMiniGames/issues/66) — [Architecture L354–L360](ARCHITECTURE.md#L354-L360)
   - [ ] 5.8 Constrain package redirects — [#67](https://github.com/YoungLionOrganization/LeoMiniGames/issues/67) — [Architecture L362–L368](ARCHITECTURE.md#L362-L368)
+    - Evidence from `ae175be375b51ba219a26d9928f5076fdf2a5c78` · Debian 13 / Qt 6.8.2, direct g++ build of tests/test_catalog_operations.cpp, with the local test fixture passed 51 assertions including fake CDN redirects, loops and URL redaction in src/core/NetworkSafety.h and both catalogs. Live CDN and DNS resolution unverified.
   - [ ] 5.9 Bind tickets to catalog identity — [Architecture L370–L374](ARCHITECTURE.md#L370-L374)
   - [ ] 5.10 Validate mount namespace and removal — [Architecture L376–L380](ARCHITECTURE.md#L376-L380)
   - [ ] 5.11 Document install/reinstall/remove state machine — [Architecture L382–L386](ARCHITECTURE.md#L382-L386)
@@ -98,6 +99,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 6.2 Define enforceable external QML isolation — [#58](https://github.com/YoungLionOrganization/LeoMiniGames/issues/58) — [Architecture L409–L415](ARCHITECTURE.md#L409-L415)
   - [ ] 6.3 Scope external network permissions — [#59](https://github.com/YoungLionOrganization/LeoMiniGames/issues/59) — [Architecture L417–L423](ARCHITECTURE.md#L417-L423)
   - [ ] 6.4 Bound game network resources — [#60](https://github.com/YoungLionOrganization/LeoMiniGames/issues/60) — [Architecture L425–L431](ARCHITECTURE.md#L425-L431)
+    - Evidence from e12c06c50f4c8b91bf6032b22fba979f60047990 on Linux x86_64 with Qt 6.8.2. Direct GCC AddressSanitizer builds of tests/test_game_network.cpp with src/core/GameNetworkBudget.cpp passed loopback transfer, deadline, redirect, budget and cancellation checks on three runs. src/core/ExternalGameRuntime.cpp passed syntax validation. Full QML engine, HTTPS and device CI pending.
   - [ ] 6.5 Bound external component startup — [#61](https://github.com/YoungLionOrganization/LeoMiniGames/issues/61) — [Architecture L433–L439](ARCHITECTURE.md#L433-L439)
   - [ ] 6.6 Define deterministic simulation services — [Architecture L441–L445](ARCHITECTURE.md#L441-L445)
   - [ ] 6.7 Maintain legacy and modern compatibility adapters — [Architecture L447–L451](ARCHITECTURE.md#L447-L451)
@@ -130,7 +132,9 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 8.6 Provide contrast and high-contrast recovery — [#76](https://github.com/YoungLionOrganization/LeoMiniGames/issues/76) — [Architecture L575–L581](ARCHITECTURE.md#L575-L581)
   - [ ] 8.7 Preview theme without global activation — [#77](https://github.com/YoungLionOrganization/LeoMiniGames/issues/77) — [Architecture L583–L589](ARCHITECTURE.md#L583-L589)
   - [ ] 8.8 Recover interrupted theme update — [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) — [Architecture L591–L597](ARCHITECTURE.md#L591-L597)
+    - Evidence from de9ece06586edbca2377b92bacb9a11e3216780a on Linux x86_64 using Qt 6.8.2 and GCC. tests/test_theme_package.cpp failed on the uncommitted candidate before the fix. All 57 assertions passed with src/core/ThemeManager.cpp, including simulated interrupted copy, failed deletion, stale writer, removal, corrupt index and legacy migration. Windows and power-loss durability remain unverified.
   - [ ] 8.9 Complete semantic token coverage — [Architecture L599–L603](ARCHITECTURE.md#L599-L603)
+    - Partial evidence from 5e7d5f9ca420db3ab795582f61cc4ebd81d332f1 on Linux x86_64. python3 tools/validate_theme_arch.py identified literals in qml/Main.qml and qml/PressableSurface.qml before the fix and passed afterward. Qt 6.8.2 qmlcachegen compiled both. Default gap 12 and 72 focus width/offset pairs of 2 preserved. Visual and alternate palette tests pending.
   - [ ] 8.10 Qualify theme SDK and market UX — [Architecture L605–L609](ARCHITECTURE.md#L605-L609)
 
 ### 9. Input, viewport and accessibility (P1)
@@ -200,12 +204,14 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 ### 15. Cross-platform build and physical QA (P0)
 
 - [ ] 15.0 Cross-platform build and physical QA — [Architecture L933–L937](ARCHITECTURE.md#L933-L937)
+  - Android host dependency evidence from 86b6cad555ced8ca76246d6593f70500d7ee2159. The Microsoft feed returned HTTP 403 in #136 job 152829151504. tools/ci/install_android_openssl_deps.sh scopes APT to Ubuntu sources. On Debian 13, python3 tests/test_ci_scripts.py passed 24 tests including update failure propagation. APT --print-uris selected only the synthetic Ubuntu host. Ubuntu 24.04 runner verification pending.
   - [ ] 15.1 Retain C++20 and Qt 6.8 source floor — [Architecture L939–L941](ARCHITECTURE.md#L939-L941)
     - [x] 15.1.1 Declare C++20 and Qt 6.8 source floor in CMake — baseline: CMakeLists.txt declares C++20 and Qt 6.8 — [Architecture L943–L947](ARCHITECTURE.md#L943-L947)
     - [ ] 15.1.2 Verify retain C++20 and Qt 6.8 source floor against current source — [Architecture L949–L951](ARCHITECTURE.md#L949-L951)
   - [ ] 15.2 Qualify Qt 6.12 and release kit migration — [Architecture L954–L958](ARCHITECTURE.md#L954-L958)
   - [ ] 15.3 Resolve Android universal Maven 429 — [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) — [Architecture L960–L966](ARCHITECTURE.md#L960-L966)
   - [ ] 15.4 Resolve Android catalog HTTPS HTTP 403 — [#17](https://github.com/YoungLionOrganization/LeoMiniGames/issues/17) — [Architecture L968–L974](ARCHITECTURE.md#L968-L974)
+    - DNS handling evidence from 98ec7638707adaf7805d10a4499e41a5c9b9fa92. Android x86_64 job 152824261505 failed before TLS with HostNotFound. On Debian 13, python3 tests/test_ci_scripts.py passed 23 tests including simulated recovery, persistent DNS failure and a certificate failure in tools/ci/android_smoke_test.sh. Live HTTP 403 and device validation remain open.
   - [ ] 15.5 Qualify physical Android ARM and low-memory devices — [Architecture L976–L980](ARCHITECTURE.md#L976-L980)
   - [ ] 15.6 Qualify Linux package matrix — [Architecture L982–L986](ARCHITECTURE.md#L982-L986)
   - [ ] 15.7 Qualify Windows baseline/AVX2/ARM64 — [Architecture L988–L992](ARCHITECTURE.md#L988-L992)

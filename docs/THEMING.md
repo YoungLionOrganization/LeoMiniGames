@@ -112,3 +112,11 @@ property var tileSurface: GameTheme.surface("surface.gameTile")
 ```
 
 Legacy RCC games are not required to become theme-aware. Level 2 games should generally use the shared contract so Theme Market packages can restyle them automatically.
+
+## Recovering installed themes
+
+Keep `themes/installed-v1.json` with the RCC files when backing up application data. The index maps each installed theme ID to a local RCC filename. On the first change to an older installation the host records the themes discovered by the legacy directory scan. If duplicate versions already exist before migration, the host cannot reconstruct which one was intended. Reinstall the desired package through the host.
+
+An update writes and validates the candidate first, then atomically replaces the index before retiring the previous file. An interrupted copy leaves the prior selection intact. After commit, leftover files are ignored even if cleanup failed. A removal commits the same way. A cleanup warning means the unused file may still occupy disk space. Use the host installation flow for new packages once the index exists.
+
+An unreadable or malformed index leaves the built-in theme available. Restore the index and matching files together from a known good backup. If another writer changed the index, restart before trying another installation.

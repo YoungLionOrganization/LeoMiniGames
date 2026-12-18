@@ -19,6 +19,34 @@ audio_capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio_capture)
 
 
+class AndroidOpenSslHostTests(unittest.TestCase):
+    def test_all_android_builds_use_scoped_apt(self):
+        for workflow in ('ci.yml', 'build-artifacts.yml'):
+            source = (ROOT/'.github/workflows'/workflow).read_text()
+            self.assertEqual(source.count('bash tools/ci/install_android_openssl_deps.sh'), 2)
+            self.assertNotIn('apt-get install -y patchelf perl make', source)
+
+    def test_only_ubuntu_sources_and_update_failure_stops_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp)/'sudo'
+            fake.write_text('#!/bin/bash\necho "$@"\n'
+                            'if [[ "${!#}" == update ]]; then exit "$UPDATE_RC"; fi\n')
+            fake.chmod(0o755)
+            for code in (0, 100):
+                run = subprocess.run(['bash', ROOT/'tools/ci/install_android_openssl_deps.sh'],
+                                     env=dict(os.environ, PATH=tmp+':'+os.environ['PATH'], UPDATE_RC=str(code)),
+                                     capture_output=True, text=True)
+                self.assertEqual(run.returncode, code, run.stderr)
+                lines = run.stdout.splitlines()
+                self.assertEqual(len(lines), 1 if code else 2)
+                for line in lines:
+                    self.assertIn('Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources', line)
+                    self.assertIn('Dir::Etc::sourceparts=-', line)
+                self.assertTrue(lines[0].endswith(' update'))
+                if not code:
+                    self.assertTrue(lines[1].endswith('install -y patchelf perl make'))
+
+
 class AudioCaptureTests(unittest.TestCase):
     def test_real_pcm_accepts_both_wave_polarities(self):
         self.assertEqual(audio_capture.validate(b'\x00\x20\x00\xe0'*100)['audible'], 200)
@@ -171,6 +199,31 @@ printf '%s\\n' "$1" >> "$RETRY_FIXTURE/delays"
         self.assertEqual(delays, [])
 
 
+class AndroidSdkInstallTests(unittest.TestCase):
+    def test_sdk_install_retries_and_propagates_failure(self):
+        packages = ['platform-tools', 'platforms;android-36', 'ndk;27.2.12479018']
+        for failures, attempts, status in [(0, 1, 0), (1, 2, 0), (3, 3, 7)]:
+            with self.subTest(failures=failures), tempfile.TemporaryDirectory() as folder:
+                tmp = Path(folder)
+                for name, body in {
+                    'sdkmanager': """echo attempt >> calls
+printf '%s\\n' "$@" >> args
+if (( $(wc -l < calls) <= FAILURES )); then exit 7; fi""",
+                    'sleep': 'echo "$1" >> delays',
+                }.items():
+                    (tmp/name).write_text('#!/usr/bin/env bash\n' + body + '\n')
+                    (tmp/name).chmod(0o755)
+                env = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'],
+                           FAILURES=str(failures))
+                result = subprocess.run(['bash', ROOT/'tools/ci/install_android_sdk.sh', *packages],
+                                        cwd=tmp, env=env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual((tmp/'args').read_text().splitlines(), packages * attempts)
+                delays = tmp/'delays'
+                self.assertEqual(delays.read_text().splitlines() if delays.exists() else [],
+                                 ['10', '20'][:attempts - 1])
+
+
 class EmulatorWrapperTests(unittest.TestCase):
     def run_wrapper(self, abi='x86_64', failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:
@@ -222,7 +275,9 @@ elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
 elif 'logcat -d' in args:
-    print(os.environ['TEST_PROBE_LOG'])
+    probes = os.environ['TEST_PROBE_LOG'].split('|NEXT|')
+    index = Path(os.environ['TEST_LOG']).read_text().count('tlsSmokeTest true') - 1
+    print(probes[min(max(0, index), len(probes)-1)])
 ''')
             apk = tmp/'fixture.apk'
             if not missing: apk.write_bytes(b'control flow fixture only')
@@ -253,6 +308,20 @@ elif 'logcat -d' in args:
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
                 self.assertIn('-no-snapshot', args)
+
+    def test_dns_retry_is_bounded_and_requires_fresh_tls_result(self):
+        dns = 'FAIL: HTTPS catalog probe: Host leominigames.younglion.xyz not found HTTP 0 encrypted= false server='
+        ok = 'PASS: HTTPS catalog probe; certificate validated; HTTP 200'
+        result, log, _ = self.run_wrapper(probe_log=dns+'|NEXT|'+ok)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.count('tlsSmokeTest true'), 2)
+        result, log, _ = self.run_wrapper(catalog_policy='pr', probe_log=dns)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(log.count('tlsSmokeTest true'), 3)
+        tls = 'FAIL: HTTPS catalog probe: certificate invalid HTTP 0 encrypted= false'
+        result, log, _ = self.run_wrapper(probe_log=tls+'|NEXT|'+ok)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(log.count('tlsSmokeTest true'), 1)
 
     def test_known_verified_catalog_denial_is_pr_only_and_reported(self):
         denial = 'FAIL: HTTPS catalog probe: server replied with status code 403 HTTP 403 encrypted= true server= LiteSpeed content-type= text/html'
