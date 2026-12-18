@@ -1,4 +1,5 @@
 {
+  "Game preparation timed out.": "Game preparation timed out.",
   "Could not save settings. Check storage and try again.": "Could not save settings. Check storage and try again.",
   "Could not remove save slot.": "Could not remove save slot.",
   "Save deletion failed; recovery files remain in %1.": "Save deletion failed; recovery files remain in %1.",

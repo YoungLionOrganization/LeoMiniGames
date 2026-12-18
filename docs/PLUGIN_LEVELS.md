@@ -43,3 +43,11 @@ Level 3 still does not mean “anything goes.” The host may deny dangerous fil
 ### External QML network limits
 
 When the host permits HTTPS, network managers created for the same external game engine share four simultaneous requests and 64 MiB of cumulative application payload per session. Each upload must have a known size of at most 1 MiB. Each response is limited to 4 MiB and each request to 15 seconds. The host rejects automatic redirects and cancels pending transfers when the game unloads. These limits cover the QML network manager path. They do not provide process isolation or account for transport overhead.
+
+### External component preparation
+
+GameHost requests asynchronous preparation of the QRC entry component and shows a loading indicator. Back closes the session. A cancelled or superseded request cannot publish its root item. The default ten-second preparation deadline is checked before object creation. A timeout uses the existing load error view. Returning to the launcher and opening another game starts a new request.
+
+The deadline does not interrupt running JavaScript, constructors or completion handlers. These run in process on the GUI thread and can still block it. Keep initial item trees small and defer expensive content. The synchronous host loader remains available for callers that need an immediate result.
+
+Run `ctest -R '^external_startup$' -V` to compare first and repeat loads, callback delay and asynchronous return and ready times in microseconds. The fixture builds 2,500 delegates offscreen with the QML disk cache disabled. Results measure component creation, not presentation of a frame. Timing varies by machine and is reported without a fixed performance threshold.

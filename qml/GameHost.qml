@@ -146,6 +146,15 @@ Item {
 
             }
 
+            LoadingShimmer {
+                anchors.centerIn: parent
+                width: Math.min(parent.width, Constants.n("alias.gameHost.error.maxWidth"))
+                visible: root.externalGame && ExternalRuntime.status === "loading"
+                running: visible
+                Accessible.role: Accessible.ProgressBar
+                Accessible.name: Games.nameFor(App.currentGameId)
+            }
+
             Connections {
                 target: Developer
                 function onProfileChanged() { root.syncViewport() }
@@ -205,6 +214,6 @@ Item {
     Component.onCompleted: {
         syncViewport()
         if (root.externalGame)
-            ExternalRuntime.load(externalContainer, App.currentGameUrl, App.currentGameId, App.currentGameSource === "ExternalRcc" && Mods.networkAllowedFor(App.currentGameId))
+            ExternalRuntime.loadAsync(externalContainer, App.currentGameUrl, App.currentGameId, App.currentGameSource === "ExternalRcc" && Mods.networkAllowedFor(App.currentGameId))
     }
 }
