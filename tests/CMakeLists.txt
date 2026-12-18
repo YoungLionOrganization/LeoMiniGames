@@ -161,6 +161,11 @@ target_include_directories(test_save_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_save_safety PRIVATE Qt6::Core Qt6::Qml)
 add_test(NAME save_safety COMMAND test_save_safety)
 
+add_executable(test_game_network test_game_network.cpp)
+target_link_libraries(test_game_network PRIVATE lmg_core)
+add_test(NAME game_network_budget COMMAND test_game_network)
+set_tests_properties(game_network_budget PROPERTIES TIMEOUT 30)
+
 add_executable(test_network_safety test_network_safety.cpp)
 target_include_directories(test_network_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_network_safety PRIVATE Qt6::Core Qt6::Network)
