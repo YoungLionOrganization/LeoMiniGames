@@ -5,7 +5,7 @@
 #include "core/GameSimulationSession.h"
 #include "core/SettingsManager.h"
 #include "core/LegacySettingsFacade.h"
-#include "core/GameSettings.h"
+#include "core/GameSettingsSession.h"
 #include "core/LegacyAudioFacade.h"
 #include "core/LegacyLanguageFacade.h"
 #include "core/LanguageManager.h"
@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
         check(runtime.load(&container,entry,id,false),"legacy QML creation");check(diagnostics.lastError().isEmpty(),"legacy services without QML errors");
         auto *scope = QQmlEngine::contextForObject(runtime.item());
         auto *legacy = qobject_cast<LegacySettingsFacade *>(scope->contextProperty("Settings").value<QObject *>());
-        auto *modern = qobject_cast<GameSettings *>(scope->contextProperty("GameSettings").value<QObject *>());
+        auto *modern = qobject_cast<GameSettingsSession *>(scope->contextProperty("GameSettings").value<QObject *>());
         check(legacy && modern, "both settings services available");
         modern->setValue("live", 42);
         check(gameSettings.value("live").toInt()==42, "active writes use host storage");
@@ -134,6 +134,12 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        checkApi(modern, GameSettings::staticMetaObject);
+        int updates = 0;
+        QObject::connect(modern, &GameSettingsSession::valueChanged, &listener,
+                         [&](const QString &, const QVariant &) { ++updates; });
+        gameSettings.setValue("difficulty", "hard");
+        check(updates == 1, "host setting changes reach the active game");
         auto *screen = scope->contextProperty("Viewport").value<QObject *>();
         auto *styles = qobject_cast<GameThemeFacade *>(scope->contextProperty("GameTheme").value<QObject *>());
         auto *life = qobject_cast<GameLifecycleFacade *>(scope->contextProperty("Lifecycle").value<QObject *>());
@@ -298,6 +304,7 @@ int main(int argc, char **argv) {
         legacySettings.activate("replacement");
         gameSettings.activate("replacement");
         gameSettings.setValue("preserve", 7);
+        check(updates == 1, "host changes stop at retirement");
         gameAudio.activate("replacement", true);
         gameAudio.setVolume("music", 0.75);
         gameInput.reset();

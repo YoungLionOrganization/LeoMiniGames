@@ -20,8 +20,6 @@ public:
     Q_INVOKABLE bool contains(const QString &key) const;
     Q_INVOKABLE void remove(const QString &key);
     Q_INVOKABLE void clear();
-    GameSettings *createSession(QObject *owner) const;
-    void retire();
     void activate(const QString &gameId, const QVariantMap &schema = QVariantMap{});
 signals:
     void gameChanged();

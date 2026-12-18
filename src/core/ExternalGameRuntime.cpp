@@ -3,7 +3,7 @@
 #include "PluginDiagnostics.h"
 #include "LegacyAppFacade.h"
 #include "LegacySettingsFacade.h"
-#include "GameSettings.h"
+#include "GameSettingsSession.h"
 #include "GameAudioSession.h"
 #include "GameInputSession.h"
 #include "GameProgressSession.h"
@@ -176,7 +176,7 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
         else if (auto *legacy = qobject_cast<LegacySettingsFacade *>(service))
             service = m_impl->bind(legacy);
         else if (auto *settings = qobject_cast<GameSettings *>(service))
-            service = m_impl->bind(settings);
+            service = m_impl->wrap<GameSettingsSession>(settings);
         else if (auto *legacyAudio = qobject_cast<LegacyAudioFacade *>(service))
             service = m_impl->bind(legacyAudio);
         else if (auto *audio = qobject_cast<GameAudio *>(service))
