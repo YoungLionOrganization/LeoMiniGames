@@ -222,7 +222,9 @@ elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
 elif 'logcat -d' in args:
-    print(os.environ['TEST_PROBE_LOG'])
+    probes = os.environ['TEST_PROBE_LOG'].split('|NEXT|')
+    index = Path(os.environ['TEST_LOG']).read_text().count('tlsSmokeTest true') - 1
+    print(probes[min(max(0, index), len(probes)-1)])
 ''')
             apk = tmp/'fixture.apk'
             if not missing: apk.write_bytes(b'control flow fixture only')
@@ -253,6 +255,20 @@ elif 'logcat -d' in args:
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
                 self.assertIn('-no-snapshot', args)
+
+    def test_dns_retry_is_bounded_and_requires_fresh_tls_result(self):
+        dns = 'FAIL: HTTPS catalog probe: Host leominigames.younglion.xyz not found HTTP 0 encrypted= false server='
+        ok = 'PASS: HTTPS catalog probe; certificate validated; HTTP 200'
+        result, log, _ = self.run_wrapper(probe_log=dns+'|NEXT|'+ok)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.count('tlsSmokeTest true'), 2)
+        result, log, _ = self.run_wrapper(catalog_policy='pr', probe_log=dns)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(log.count('tlsSmokeTest true'), 3)
+        tls = 'FAIL: HTTPS catalog probe: certificate invalid HTTP 0 encrypted= false'
+        result, log, _ = self.run_wrapper(probe_log=tls+'|NEXT|'+ok)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(log.count('tlsSmokeTest true'), 1)
 
     def test_known_verified_catalog_denial_is_pr_only_and_reported(self):
         denial = 'FAIL: HTTPS catalog probe: server replied with status code 403 HTTP 403 encrypted= true server= LiteSpeed content-type= text/html'
