@@ -1,5 +1,7 @@
 #include "core/AppPaths.h"
 #include "core/GameProgressSession.h"
+#include "core/GameLoggerFacade.h"
+#include "core/Haptics.h"
 #include "core/GameSimulationSession.h"
 #include "core/SettingsManager.h"
 #include "core/LegacySettingsFacade.h"
@@ -74,9 +76,12 @@ int main(int argc, char **argv) {
     Achievements achievements(&paths);
     GameEvents events;
     GameClock clock;
+    GameLoggerFacade logger(&diagnostics);
+    QList<int> vibrations;
+    Haptics haptics(nullptr, [&](int ms) { vibrations.append(ms); });
     GameRandom random;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameLogger",&logger},{"Haptics",&haptics},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
@@ -122,6 +127,18 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *log = qobject_cast<GameLoggerFacade *>(scope->contextProperty("GameLogger").value<QObject *>());
+        auto *feedback = qobject_cast<Haptics *>(scope->contextProperty("Haptics").value<QObject *>());
+        check(log && feedback, "logging and feedback available");
+        vibrations.clear();
+        feedback->light();
+        feedback->pulse("medium");
+        check(vibrations == QList<int>{16, 28}, "active vibration durations");
+        log->log("error", "live");
+        check(log->lastError() == "live" && diagnostics.lastError() == "live", "active logger linked");
+        check(QMetaObject::invokeMethod(feedback, "heavy", Qt::QueuedConnection)
+              && QMetaObject::invokeMethod(log, "log", Qt::QueuedConnection,
+                  Q_ARG(QString, "error"), Q_ARG(QString, "stale")), "queue feedback and log");
         auto *timer = scope->contextProperty("GameClock").value<QObject *>();
         auto *rng = scope->contextProperty("GameRandom").value<QObject *>();
         auto *sessionRng = qobject_cast<GameRandomSession *>(rng);
@@ -200,6 +217,13 @@ int main(int argc, char **argv) {
               "retired scale write and read isolated");
         check(random.state() == replacementState && sessionRng->state().isEmpty(),
               "retired random state inaccessible");
+        int logNotifications = 0;
+        QObject::connect(log, &GameLoggerFacade::lastErrorChanged, &listener, [&] { ++logNotifications; });
+        diagnostics.activate("replacement", "1", "ExternalRcc");
+        diagnostics.log("error", "replacement");
+        check(logNotifications == 0 && log->lastError().isEmpty(), "retired logger hides new errors");
+        check(!feedback->available(), "retired feedback unavailable");
+        feedback->pulse("light");
         stats.activate("replacement");
         achievements.activate("replacement");
         events.emitEvent("replacement");
@@ -228,6 +252,8 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(vibrations.size() == 2, "retired feedback ignored");
+        check(diagnostics.lastError() == "replacement", "retired log ignored");
         check(!clock.paused(), "retired pause ignored");
         check(random.state() == replacementState, "retired seed ignored");
         check(eventCount == 2, "retired event suppressed");

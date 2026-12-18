@@ -40,3 +40,5 @@ The host processes keyboard events once and forwards action signals to the activ
 The active `GameSave` object uses the host’s checkpoint data and runs migration callbacks in the game engine. After unload it exposes no game ID or slots. Reads return the supplied fallback, writes have no effect and save operations return false. A rejected close keeps the active save service available.
 
 On unload, `GameEvents` stops sending and receiving events. `GameStats` and `Achievements` stop forwarding changes, hide the next game’s identity and ignore late writes and retries. Progress already committed by the active game remains available when it reopens.
+
+After unload, `GameLogger` stops reporting new errors and ignores queued log calls. Late `Haptics` commands no longer request vibration. An effect already sent to the device can finish.
