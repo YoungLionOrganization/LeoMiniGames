@@ -1099,6 +1099,10 @@ void ModManager::registerInstalled(Entry &entry)
         return;
     }
 
+    // The index may describe an older catalog snapshot. Legacy packages
+    // without a version still need the stored installation value.
+    const auto version = inspection.manifest.value(QStringLiteral("version")).toString();
+    if (!version.isEmpty()) entry.installedVersion = version;
     entry.installed = true;
     entry.state = QStringLiteral("installed");
     applyManifestMetadata(entry);
