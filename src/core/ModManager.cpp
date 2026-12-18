@@ -615,7 +615,6 @@ void ModManager::requestDownloadTicket(int row)
         const QByteArray payload = reply->readAll();
         if (payload.size() > 512 * 1024) { reply->deleteLater(); failEntry(row, QStringLiteral("Download ticket response is too large.")); return; }
         const auto error = reply->error();
-        const QString errorString = reply->errorString();
         reply->deleteLater();
 
         if (row < 0 || row >= m_entries.size())
@@ -625,15 +624,7 @@ void ModManager::requestDownloadTicket(int row)
             return;
         }
         if (error != QNetworkReply::NoError) {
-            QString serverMessage;
-            QJsonParseError serverParseError;
-            const QJsonDocument serverDoc = QJsonDocument::fromJson(payload, &serverParseError);
-            if (serverParseError.error == QJsonParseError::NoError && serverDoc.isObject())
-                serverMessage = serverDoc.object().value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
-
-            if (serverMessage.isEmpty())
-                serverMessage = errorString;
-            failEntry(row, QStringLiteral("Download ticket failed: %1").arg(serverMessage));
+            failEntry(row, QStringLiteral("Download ticket failed (network error %1).").arg(int(error)));
             return;
         }
 
@@ -671,7 +662,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         failEntry(row, tr("Game ID conflict during download resolution."));
         return;
     }
-    if (!url.userInfo().isEmpty() || !url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty()) {
+    if (!NetworkSafety::packageUrlAllowed(url)) {
         failEntry(row, QStringLiteral("Mod downloads require a valid HTTPS URL."));
         return;
     }
@@ -701,11 +692,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
     entry.progress = 0.0;
     updateRow(row, {StateRole, ProgressRole});
 
-    QNetworkRequest request(url);
-    request.setRawHeader("Accept", "application/octet-stream");
-    request.setTransferTimeout(60000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_impl->network->get(request);
+    QNetworkReply *reply = NetworkSafety::getPackage(m_impl->network, url);
     reply->setReadBufferSize(256 * 1024);
     auto *deadline = new QTimer(reply);
     deadline->setSingleShot(true);
@@ -773,7 +760,6 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         job->file.close();
 
         const auto error = reply->error();
-        const QString errorString = reply->errorString();
         reply->deleteLater();
 
         if (job->row < 0 || job->row >= m_entries.size()) {
@@ -784,7 +770,9 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         Entry &entry = m_entries[job->row];
         if (error != QNetworkReply::NoError || job->received > kMaxModBytes || job->received > job->expectedSize || !finalWriteOk) {
             QFile::remove(job->partPath);
-            failEntry(job->row, QStringLiteral("Download failed: %1").arg(errorString));
+            failEntry(job->row, error == QNetworkReply::NoError
+                ? QStringLiteral("Download failed size or storage checks.")
+                : QStringLiteral("Download failed (network error %1).").arg(int(error)));
             return;
         }
 

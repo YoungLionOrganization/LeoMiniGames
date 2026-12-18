@@ -453,7 +453,7 @@ void ThemeCatalogManager::requestDownloadTicket(int row)
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
-            failEntry(currentRow, QStringLiteral("Theme download ticket failed: %1").arg(reply->errorString()));
+            failEntry(currentRow, QStringLiteral("Theme download ticket failed (network error %1).").arg(int(reply->error())));
             return;
         }
         const QByteArray payload = reply->readAll();
@@ -485,8 +485,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
 {
     if (row < 0 || row >= m_entries.size() || !m_paths || !m_themes)
         return;
-    if (!url.userInfo().isEmpty() || !url.isValid() ||
-        url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty()) {
+    if (!NetworkSafety::packageUrlAllowed(url)) {
         failEntry(row, QStringLiteral("Theme downloads require a valid HTTPS URL without embedded credentials."));
         return;
     }
@@ -509,11 +508,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
     entry.state = QStringLiteral("downloading");
     entry.progress = 0.0;
     updateRow(row, {StateRole, ProgressRole});
-    QNetworkRequest request(url);
-    request.setRawHeader("Accept", "application/octet-stream");
-    request.setTransferTimeout(60000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_impl->network->get(request);
+    QNetworkReply *reply = NetworkSafety::getPackage(m_impl->network, url);
     reply->setReadBufferSize(256 * 1024);
     auto *deadline = new QTimer(reply); deadline->setSingleShot(true);
     connect(deadline, &QTimer::timeout, reply, &QNetworkReply::abort);
@@ -568,7 +563,6 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         }
         job->file.close();
         const auto networkError = reply->error();
-        const QString networkMessage = reply->errorString();
         reply->deleteLater();
 
         const int currentRow = indexOf(job->id);
@@ -579,7 +573,9 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         }
         if (!finalWriteOk || networkError != QNetworkReply::NoError || job->received > qMin(kMaxThemeDownloadBytes, job->expectedSize)) {
             QFile::remove(job->partPath);
-            failEntry(currentRow, QStringLiteral("Theme download failed: %1").arg(networkMessage));
+            failEntry(currentRow, networkError == QNetworkReply::NoError
+                ? QStringLiteral("Theme download failed size or storage checks.")
+                : QStringLiteral("Theme download failed (network error %1).").arg(int(networkError)));
             return;
         }
         const QString actualSha = QString::fromLatin1(job->hash.result().toHex());

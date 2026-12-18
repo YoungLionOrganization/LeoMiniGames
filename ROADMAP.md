@@ -85,6 +85,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 5.6 Cancel package downloads — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
   - [ ] 5.7 Bound aggregate download resources — [#66](https://github.com/YoungLionOrganization/LeoMiniGames/issues/66) — [Architecture L354–L360](ARCHITECTURE.md#L354-L360)
   - [ ] 5.8 Constrain package redirects — [#67](https://github.com/YoungLionOrganization/LeoMiniGames/issues/67) — [Architecture L362–L368](ARCHITECTURE.md#L362-L368)
+    - Evidence from `ae175be375b51ba219a26d9928f5076fdf2a5c78` · Debian 13 / Qt 6.8.2, direct g++ build of tests/test_catalog_operations.cpp, with the local test fixture passed 51 assertions including fake CDN redirects, loops and URL redaction in src/core/NetworkSafety.h and both catalogs. Live CDN and DNS resolution unverified.
   - [ ] 5.9 Bind tickets to catalog identity — [Architecture L370–L374](ARCHITECTURE.md#L370-L374)
   - [ ] 5.10 Validate mount namespace and removal — [Architecture L376–L380](ARCHITECTURE.md#L376-L380)
   - [ ] 5.11 Document install/reinstall/remove state machine — [Architecture L382–L386](ARCHITECTURE.md#L382-L386)

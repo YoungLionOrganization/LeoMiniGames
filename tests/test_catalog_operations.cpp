@@ -3,6 +3,7 @@
 #include "core/SettingsManager.h"
 #include "core/ModManager.h"
 #include "core/ThemeCatalogManager.h"
+#include "core/ThemeManager.h"
 #include "core/UpdateService.h"
 #include "core/PackagePaths.h"
 #include <QCoreApplication>
@@ -34,6 +35,52 @@ int main(int argc,char **argv) {
  for (const QByteArray &invalid : {QByteArray(R"({"data":[{"id":"replacement"},42]})"),QByteArray(R"({"data":[{"name":"missing id"}]})"),QByteArray(R"({"data":[{"id":"../invalid"}]})")}) {
   mods.refresh();network.last->complete(invalid);check(mods.count()==2&&!mods.error().isEmpty(),"invalid mod row preserves entire catalog");
  }
+ // The catalog may select a CDN, but a redirect cannot choose another origin.
+ auto download = [&](const QString &url) {
+     mods.refresh();
+     QJsonObject item{{"id","redirect_fixture"},{"version","1.0.0"},
+                      {"sha256",QString(64, 'a')},{"size_bytes",123},{"download_url",url}};
+     network.last->complete(QJsonDocument(QJsonObject{{"data",QJsonArray{item}}}).toJson());
+     auto *catalog = network.last;
+     mods.install("redirect_fixture");
+     return network.last == catalog ? nullptr : network.last;
+ };
+ const QString cdn = "https://cdn.example.invalid/package?token=fixture";
+ auto *redirect = download(cdn);
+ check(redirect && redirect->request().attribute(QNetworkRequest::RedirectPolicyAttribute).toInt()
+       == QNetworkRequest::UserVerifiedRedirectPolicy, "package redirects require approval");
+ int approved = 0;
+ QObject::connect(redirect, &QNetworkReply::redirectAllowed, &app, [&]{ ++approved; });
+ redirect->redirected(QUrl("https://cdn.example.invalid:443/next"));
+ check(approved == 1 && !redirect->aborted, "authorized CDN redirect");
+ redirect->redirected(QUrl("https://other.example.invalid/elsewhere"));
+ check(approved == 1 && redirect->aborted, "cross-origin redirect blocked");
+ for (const char *target : {"http://cdn.example.invalid/file", "https://cdn.example.invalid:9443/file",
+                            "https://user@cdn.example.invalid/file", "https://127.0.0.1/file"}) {
+     auto *reply = download(cdn);
+     check(reply != nullptr, "restart after redirect rejection");
+     reply->redirected(QUrl(target));
+     check(reply->aborted, "unsafe redirect denied");
+ }
+ auto *failed = download(cdn);
+ check(failed && failed->request().maximumRedirectsAllowed() == 5, "bounded redirect chain");
+ failed->fail("Error transferring " + cdn);
+ auto operationError = [&]() -> QString {
+     for (int row = 0; row < mods.count(); ++row) {
+         const auto index = mods.index(row, 0);
+         if (mods.data(index, ModManager::IdRole) == "redirect_fixture")
+             return mods.data(index, ModManager::ErrorRole).toString();
+     }
+     return QString{};
+ };
+ check(!operationError().isEmpty() && !operationError().contains("token="), "signed URL omitted from error");
+ auto *loop = download(cdn);
+ check(loop != nullptr, "start redirect loop fixture");
+ loop->redirected(QUrl(cdn));
+ check(loop->aborted, "redirect loop aborted");
+ for (const char *url : {"https://192.168.1.1/file", "https://[::1]/file", "https://[fd00::1]/file",
+                         "https://localhost./file", "https://device.local/file"})
+     check(!download(url), "local package address rejected before request");
  QFile incompatible(QString::fromLocal8Bit(argv[1])+"/unsupported_api.rcc");check(incompatible.open(QIODevice::ReadOnly),"incompatible package fixture");const QByteArray candidate=incompatible.readAll();
  mods.refresh();network.last->complete(QJsonDocument(QJsonObject{{"data",QJsonArray{QJsonObject{{"id",id},{"version","0.8.0"},{"sha256",QString::fromLatin1(QCryptographicHash::hash(candidate,QCryptographicHash::Sha256).toHex())},{"size_bytes",candidate.size()},{"download_url","https://example.invalid/package.rcc"}}}}}).toJson());
  mods.install(id);network.last->complete(candidate);check(mods.installedVersion(id)=="0.7.0"&&QFile::exists(package),"incompatible first install keeps previous package");
@@ -41,11 +88,22 @@ int main(int argc,char **argv) {
  QFile::remove(paths.mods()+"/installed.json");QDir().mkdir(paths.mods()+"/installed.json");mods.uninstall(id);check(mods.isInstalled(id)&&QFile::exists(package),"failed index removal restores package");
  QTemporaryDir outside;const QString sentinel=outside.path()+"/keep";QFile keep(sentinel);keep.open(QIODevice::WriteOnly);keep.write("protected");keep.close();
  check(QFile::link(outside.path(),paths.mods()+"/escape"),"symlink fixture");check(PackagePaths::directory(paths.mods(),"escape","key").isEmpty(),"symlink directory rejected");check(QFile::exists(sentinel),"outside sentinel preserved");
- FakeNetwork themesNetwork;ThemeCatalogManager themes(&paths,&settings,nullptr,nullptr,&themesNetwork);themes.refresh();themesNetwork.last->complete("{\"data\":[{\"id\":\"test_theme\"}]}");check(themes.count()==1,"theme catalog seed");
+ ThemeManager installedThemes(&paths);
+ FakeNetwork themesNetwork;ThemeCatalogManager themes(&paths,&settings,&installedThemes,nullptr,&themesNetwork);themes.refresh();themesNetwork.last->complete("{\"data\":[{\"id\":\"test_theme\"}]}");check(themes.count()==1,"theme catalog seed");
  themes.refresh();themesNetwork.last->complete("{\"data\":null}");check(themes.count()==1&&!themes.error().isEmpty(),"bad theme data retains model");
  for (const QByteArray &invalid : {QByteArray(R"({"data":[{"id":"replacement"},null]})"),QByteArray(R"({"data":[{"name":"missing id"}]})"),QByteArray(R"({"data":[{"id":"../invalid"}]})")}) {
   themes.refresh();themesNetwork.last->complete(invalid);check(themes.count()==1&&!themes.error().isEmpty(),"invalid theme row preserves entire catalog");
  }
+ themes.refresh();
+ QJsonObject theme{{"id","test_theme"},{"version","1.0.0"},{"sha256",QString(64, 'b')},
+                   {"size_bytes",123},{"download_url",cdn}};
+ themesNetwork.last->complete(QJsonDocument(QJsonObject{{"data",QJsonArray{theme}}}).toJson());
+ themes.install("test_theme");
+ auto *themeReply = themesNetwork.last;
+ check(themeReply->request().attribute(QNetworkRequest::RedirectPolicyAttribute).toInt()
+       == QNetworkRequest::UserVerifiedRedirectPolicy, "theme uses package redirect policy");
+ themeReply->redirected(QUrl("https://other.example.invalid/theme"));
+ check(themeReply->aborted, "theme redirect rejected");
  FakeNetwork updateNetwork;UpdateService updates(&settings,nullptr,&updateNetwork);updates.checkForUpdates();auto *old=updateNetwork.last;
  updates.setChannel("preview");updates.checkForUpdates();auto *newReply=updateNetwork.last;old->lateComplete("{}");check(updates.checking()&&newReply!=old,"stale update cannot consume new request");
  newReply->complete(R"({"ok":true,"data":{"schema":1,"provider_contract":"leominigames-update-v1","release":{"version":"0.7.4-rc.1","page_url":"https://leominigames.younglion.xyz/updates/release"}}})");check(updates.updateAvailable(),"preview accepts valid prerelease");
