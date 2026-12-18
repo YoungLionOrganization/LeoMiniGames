@@ -422,8 +422,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl" "${{ matrix.abi }}"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure
@@ -524,8 +523,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure multi-ABI

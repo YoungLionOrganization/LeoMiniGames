@@ -51,3 +51,7 @@ GitHub Actions uses the same SDK/NDK contract and tests all four Qt Android ABIs
 ## Manifest/package metadata
 
 `AndroidManifest.xml` intentionally uses Qt substitution placeholders for version/app name. The package id and SDK/version values are defined on the CMake target (`QT_ANDROID_PACKAGE_NAME`, `QT_ANDROID_VERSION_*`, `QT_ANDROID_*_SDK_VERSION`). Do not reintroduce a hard-coded manifest `package=` attribute; current Android tooling treats that field as deprecated for namespace/applicationId management.
+
+## Android OpenSSL build dependencies in CI
+
+The Ubuntu 24.04 CI and artifact jobs install patchelf, Perl and Make using the runner's signed Ubuntu sources in `/etc/apt/sources.list.d/ubuntu.sources`. This keeps unrelated vendor repository outages out of Android setup. The override applies only to these APT commands. Ubuntu index failures stop the job. The subsequent build still verifies the OpenSSL source digest.
