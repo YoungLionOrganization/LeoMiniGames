@@ -15,6 +15,8 @@ public:
     bool soundEnabled() const;
     qreal soundVolume() const;
     bool animationsEnabled() const;
+    LegacySettingsFacade *createSession(QObject *owner) const;
+    void retire();
     void activate(const QString &gameId);
     Q_INVOKABLE QVariant value(const QString &key) const;
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &fallback) const;

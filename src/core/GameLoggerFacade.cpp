@@ -9,6 +9,12 @@ GameLoggerFacade::GameLoggerFacade(PluginDiagnostics *diagnostics, QObject *pare
         connect(m_diagnostics, &PluginDiagnostics::lastErrorChanged, this, &GameLoggerFacade::lastErrorChanged);
 }
 
+void GameLoggerFacade::retire()
+{
+    if (m_diagnostics) disconnect(m_diagnostics, nullptr, this, nullptr);
+    m_diagnostics = nullptr;
+}
+
 QString GameLoggerFacade::lastError() const
 {
     return m_diagnostics ? m_diagnostics->lastError() : QString{};

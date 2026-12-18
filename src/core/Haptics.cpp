@@ -2,6 +2,7 @@
 #include "Haptics.h"
 
 #include <QtGlobal>
+#include <utility>
 
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
@@ -24,12 +25,18 @@ QJniObject androidVibrator()
 #endif
 
 Haptics::Haptics(QObject *parent)
-    : QObject(parent)
+    : Haptics(parent, &Haptics::vibrate)
+{
+}
+
+Haptics::Haptics(QObject *parent, std::function<void(int)> output)
+    : QObject(parent), m_output(std::move(output))
 {
 }
 
 bool Haptics::available() const
 {
+    if (!m_output) return false;
 #ifdef Q_OS_ANDROID
     const QJniObject vibrator = androidVibrator();
     return vibrator.isValid() && vibrator.callMethod<jboolean>("hasVibrator", "()Z");
@@ -40,17 +47,17 @@ bool Haptics::available() const
 
 void Haptics::light()
 {
-    vibrate(16);
+    if (m_output) m_output(16);
 }
 
 void Haptics::medium()
 {
-    vibrate(28);
+    if (m_output) m_output(28);
 }
 
 void Haptics::heavy()
 {
-    vibrate(45);
+    if (m_output) m_output(45);
 }
 
 void Haptics::pulse(const QString &level)

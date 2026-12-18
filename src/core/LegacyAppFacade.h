@@ -2,6 +2,7 @@
 #pragma once
 #include <QObject>
 #include <QUrl>
+#include <QPointer>
 class AppController;
 class LegacyAppFacade final : public QObject
 {
@@ -12,6 +13,8 @@ class LegacyAppFacade final : public QObject
     Q_PROPERTY(QString currentGameSource READ currentGameSource NOTIFY currentGameChanged)
 public:
     explicit LegacyAppFacade(AppController *controller, QObject *parent=nullptr);
+    LegacyAppFacade *createSession(QObject *owner) const;
+    void retire();
     QUrl currentGameUrl() const;
     QString currentGameId() const;
     QString currentGameVersion() const;
@@ -20,5 +23,5 @@ public:
 signals:
     void currentGameChanged();
 private:
-    AppController *m_controller=nullptr;
+    QPointer<AppController> m_controller;
 };
