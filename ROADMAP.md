@@ -133,6 +133,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 8.8 Recover interrupted theme update — [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) — [Architecture L591–L597](ARCHITECTURE.md#L591-L597)
     - Evidence from de9ece06586edbca2377b92bacb9a11e3216780a on Linux x86_64 using Qt 6.8.2 and GCC. tests/test_theme_package.cpp failed on the uncommitted candidate before the fix. All 57 assertions passed with src/core/ThemeManager.cpp, including simulated interrupted copy, failed deletion, stale writer, removal, corrupt index and legacy migration. Windows and power-loss durability remain unverified.
   - [ ] 8.9 Complete semantic token coverage — [Architecture L599–L603](ARCHITECTURE.md#L599-L603)
+    - Partial evidence from 5e7d5f9ca420db3ab795582f61cc4ebd81d332f1 on Linux x86_64. python3 tools/validate_theme_arch.py identified literals in qml/Main.qml and qml/PressableSurface.qml before the fix and passed afterward. Qt 6.8.2 qmlcachegen compiled both. Default gap 12 and 72 focus width/offset pairs of 2 preserved. Visual and alternate palette tests pending.
   - [ ] 8.10 Qualify theme SDK and market UX — [Architecture L605–L609](ARCHITECTURE.md#L605-L609)
 
 ### 9. Input, viewport and accessibility (P1)
