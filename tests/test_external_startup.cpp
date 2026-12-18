@@ -65,16 +65,67 @@ int main(int argc, char **argv)
     waitForResult();
     check(failures == 2 && !runtime.item() && !runtime.lastError().isEmpty(), "required property failure");
 
+    // A navigation event arriving after root attachment must still be able to
+    // cancel construction before the game is published to the lifecycle.
+    QEventLoop cancel;
+    bool cancelledDuringCreation = false;
+    const auto attached = QObject::connect(&container, &QQuickItem::childrenChanged, &cancel, [&] {
+        if (container.childItems().isEmpty()) return;
+        QTimer::singleShot(0, &cancel, [&] {
+            cancelledDuringCreation = runtime.status() == "loading";
+            runtime.unload();
+            cancel.quit();
+        });
+    });
+    QTimer::singleShot(15000, &cancel, &QEventLoop::quit);
+    runtime.loadAsync(&container, valid, "startup", false);
+    cancel.exec();
+    QObject::disconnect(attached);
+    QCoreApplication::processEvents();
+    check(cancelledDuringCreation && loads == 2 && failures == 2 && container.childItems().isEmpty(),
+          "cancel before publishing a partially built game");
+
     runtime.loadAsync(&container, invalid, "startup", false);
+    QElapsedTimer heartbeat;
+    QTimer probe;
+    probe.setTimerType(Qt::PreciseTimer);
+    qint64 maxGapUs = 0;
+    int samples = 0;
+    auto sample = [&] {
+        maxGapUs = qMax(maxGapUs, heartbeat.nsecsElapsed() / 1000);
+        heartbeat.restart();
+        ++samples;
+    };
+    QObject::connect(&probe, &QTimer::timeout, &probe, sample);
+    heartbeat.start();
+    probe.start(1);
     QElapsedTimer elapsed;
     elapsed.start();
     runtime.loadAsync(&container, valid, "startup", false);
     const auto dispatchUs = elapsed.nsecsElapsed() / 1000;
     waitForResult();
+    probe.stop();
+    sample();
     check(loads == 3 && failures == 2 && runtime.lastError().isEmpty(), "replacement wins and recovers");
     check(runtime.item() && runtime.item()->property("completedTiles").toInt() == 2500, "async delegates complete");
-    qInfo() << "async return_us" << dispatchUs << "ready_us" << elapsed.nsecsElapsed() / 1000;
+    qInfo() << "async return_us" << dispatchUs << "ready_us" << elapsed.nsecsElapsed() / 1000
+            << "max_gap_us" << maxGapUs << "samples" << samples;
     runtime.unload();
     QCoreApplication::processEvents();
+    {
+        ExternalGameRuntime closing(nullptr);
+        QEventLoop loop;
+        QObject::connect(&container, &QQuickItem::childrenChanged, &loop, [&] {
+            if (!container.childItems().isEmpty()) loop.quit();
+        });
+        QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+        closing.loadAsync(&container, valid, "startup", false);
+        loop.exec();
+        check(!container.childItems().isEmpty() && closing.status() == "loading" && !closing.item(),
+              "shutdown during construction");
+        closing.unload();
+        // Destroy the runtime before its deferred cleanup can run.
+    }
+    check(container.childItems().isEmpty(), "shutdown releases partial root");
     return 0;
 }

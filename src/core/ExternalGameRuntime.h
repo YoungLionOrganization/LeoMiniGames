@@ -30,6 +30,8 @@ private:
     bool startLoad(QQuickItem *parentItem, const QUrl &source, const QString &gameId,
                    bool allowHttpsNetwork, int preparationMs);
     bool createRoot(QQmlComponent &component, QPointer<QQuickItem> parent, quint64 generation);
+    void attachRoot(QQuickItem *quick, QQuickItem *parent, quint64 generation);
+    bool publishRoot(QQuickItem *quick, quint64 generation);
     bool failLoad(quint64 generation, const QUrl &source, const QString &message);
     struct Impl; std::unique_ptr<Impl> m_impl; QPointer<PluginDiagnostics> m_diagnostics; QHash<QString,QObject*> m_services; QPointer<QQuickItem> m_item; QString m_status=QStringLiteral("null"),m_error;
 };

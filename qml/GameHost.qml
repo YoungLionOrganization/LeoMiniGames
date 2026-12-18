@@ -99,7 +99,7 @@ Item {
                 height: simulated ? Developer.profileHeight : parent.height
                 anchors.centerIn: parent
                 scale: simulated ? Math.min(parent.width / Math.max(1, width), parent.height / Math.max(1, height)) : 1
-                visible: root.externalGame
+                visible: root.externalGame && ExternalRuntime.status === "ready"
                 clip: true
 
                 Rectangle {
