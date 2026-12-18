@@ -217,6 +217,11 @@ target_link_libraries(test_registry_collision PRIVATE lmg_core)
 add_dependencies(test_registry_collision compat_rcc_fixtures)
 add_test(NAME registry_collision COMMAND test_registry_collision ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
 
+add_executable(test_installed_publisher test_installed_publisher.cpp)
+target_link_libraries(test_installed_publisher PRIVATE lmg_core)
+add_dependencies(test_installed_publisher compat_rcc_fixtures)
+add_test(NAME installed_publisher COMMAND test_installed_publisher ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
+
 add_executable(test_catalog_operations test_catalog_operations.cpp)
 target_link_libraries(test_catalog_operations PRIVATE lmg_core)
 add_dependencies(test_catalog_operations compat_rcc_fixtures)

@@ -20,7 +20,9 @@ Package IDs, entry paths, sizes and SHA-256 metadata are validated before activa
 
 YoungLion publisher verification is accepted only from the canonical YoungLion catalog trust boundary. A custom catalog can provide downloadable content but cannot mint a YoungLion Official/Verified/Native-L3 badge.
 
-Installed trust is refreshed from authoritative catalog metadata rather than treating old client-side cache fields as permanent authority.
+The installed game library shows a publisher badge only when a current authoritative catalog decision matches the installation record for the package ID, version, SHA-256, publisher, review state and RCC level. A catalog refresh cannot replace that record. An offline restart or a legacy index without this evidence leaves the library badge unverified. A fresh install or update records the new package after validation.
+
+The optional `installed_provenance` object in the local mod index is historical metadata. It cannot authenticate a signer, authorize native code or grant runtime permissions. Catalog listings still describe the available download independently.
 
 ## Native / L3 plugins
 
