@@ -212,6 +212,11 @@ add_dependencies(test_external_session compat_rcc_fixtures)
 add_test(NAME external_engine_session COMMAND test_external_session ${COMPAT_RCC_DIR})
 set_tests_properties(external_engine_session PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_library_refresh test_library_refresh.cpp)
+target_link_libraries(test_library_refresh PRIVATE lmg_core)
+add_dependencies(test_library_refresh compat_rcc_fixtures)
+add_test(NAME library_refresh COMMAND test_library_refresh ${COMPAT_RCC_DIR})
+
 add_executable(test_registry_collision test_registry_collision.cpp)
 target_link_libraries(test_registry_collision PRIVATE lmg_core)
 add_dependencies(test_registry_collision compat_rcc_fixtures)
