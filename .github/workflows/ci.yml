@@ -30,6 +30,7 @@ jobs:
           python3 tools/source_guard.py
           python3 tools/validate_documentation.py
           python3 tests/test_sdk_tools.py
+          python3 tests/test_publisher_signature.py
           python3 tests/test_ci_scripts.py
           python3 tests/test_distribution.py
           bash -n tools/release/sign-native.sh
