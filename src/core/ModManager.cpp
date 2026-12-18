@@ -177,13 +177,15 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
     const Entry &entry = m_entries.at(index.row());
     switch (role) {
     case IdRole: return entry.id;
-    case NameRole: return entry.name;
-    case LocalizedNameRole: return entry.localizedName;
+    case NameRole: return entry.name.isEmpty() ? entry.id : entry.name;
+    case LocalizedNameRole:
+        if (!entry.localizedName.isEmpty()) return entry.localizedName;
+        return entry.name.isEmpty() ? entry.id : entry.name;
     case DescriptionRole: return entry.description;
     case AuthorRole: return entry.author;
     case VersionRole: return entry.version;
     case CategoryRole: return entry.category;
-    case IconRole: return entry.icon;
+    case IconRole: return entry.icon.isEmpty() ? QStringLiteral("MOD") : entry.icon;
     case IconUrlRole: return entry.iconUrl;
     case SizeRole: return entry.sizeBytes;
     case DownloadsRole: return entry.downloads;
@@ -424,7 +426,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
             if (!validId(entry.id)) { setError(tr("Catalog contains an invalid entry.")); return; }
 
             entry.inCatalog = true;
-            entry.name = object.value(QStringLiteral("name")).toString(entry.id);
+            entry.name = object.value(QStringLiteral("name")).toString();
             entry.localizedName = object.value(QStringLiteral("localized_name")).toString(entry.name);
             entry.description = object.value(QStringLiteral("description")).toString();
             const bool authoritativeCatalog = isOfficialCatalogOrigin(catalogOrigin);
@@ -434,7 +436,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
                 : object.value(QStringLiteral("publisher")).toString(object.value(QStringLiteral("author")).toString(QStringLiteral("Unknown")));
             entry.version = object.value(QStringLiteral("version")).toString();
             entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-            entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
+            entry.icon = object.value(QStringLiteral("icon")).toString();
             entry.iconUrl = object.value(QStringLiteral("icon_url")).toString();
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("rcc-v1"));
@@ -496,6 +498,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
                 entry.installedMountRoot = local.installedMountRoot;
                 entry.settingsSchema = local.settingsSchema;
                 entry.installedManifest = local.installedManifest;
+                applyManifestPresentation(entry);
                 if (entry.license.isEmpty()) entry.license = local.license;
                 if (entry.licenseFile.isEmpty()) entry.licenseFile = local.licenseFile;
                 if (entry.sourceUrl.isEmpty()) entry.sourceUrl = local.sourceUrl;
@@ -871,7 +874,8 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             QDir().rmdir(oldVersionDir);
         }
 
-        updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole, IconUrlRole});
+        updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole,
+                             NameRole, LocalizedNameRole, IconRole, IconUrlRole});
         emit modInstalled(entry.id);
     });
 }
@@ -1008,6 +1012,21 @@ bool ModManager::networkAllowedFor(const QString &id) const
     return false;
 }
 
+// Keep generic labels in data() so a sparse catalog cannot mask the package.
+void ModManager::applyManifestPresentation(Entry &entry)
+{
+    const auto &object = entry.installedManifest;
+    if (entry.name.isEmpty()) entry.name = object.value(QStringLiteral("name")).toString();
+    if (entry.localizedName.isEmpty()) entry.localizedName = entry.name;
+    if (entry.icon.isEmpty()) entry.icon = object.value(QStringLiteral("icon")).toString();
+    const QString iconPath = object.value(QStringLiteral("icon_path")).toString();
+    if (!iconPath.isEmpty() && safeEntryPath(iconPath)) {
+        const QString resourceIcon = QStringLiteral(":/mods/%1/%2").arg(entry.id, iconPath);
+        if (QFileInfo::exists(resourceIcon))
+            entry.iconUrl = QStringLiteral("qrc:/mods/%1/%2").arg(entry.id, iconPath);
+    }
+}
+
 void ModManager::applyManifestMetadata(Entry &entry)
 {
     QFile file(QStringLiteral(":/mods/%1/manifest.json").arg(entry.id));
@@ -1023,18 +1042,10 @@ void ModManager::applyManifestMetadata(Entry &entry)
         return;
 
     entry.installedManifest = object;
-    if (entry.name.isEmpty()) entry.name = object.value(QStringLiteral("name")).toString(entry.id);
-    if (entry.localizedName.isEmpty()) entry.localizedName = entry.name;
+    applyManifestPresentation(entry);
     if (entry.description.isEmpty()) entry.description = object.value(QStringLiteral("description")).toString();
     if (entry.author.isEmpty()) entry.author = object.value(QStringLiteral("publisher")).toString(object.value(QStringLiteral("author")).toString());
     if (entry.category.isEmpty()) entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-    if (entry.icon.isEmpty()) entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
-    const QString iconPath = object.value(QStringLiteral("icon_path")).toString();
-    if (!iconPath.isEmpty() && safeEntryPath(iconPath)) {
-        const QString resourceIcon = QStringLiteral(":/mods/%1/%2").arg(entry.id, iconPath);
-        if (QFileInfo::exists(resourceIcon))
-            entry.iconUrl = QStringLiteral("qrc:/mods/%1/%2").arg(entry.id, iconPath);
-    }
     if (entry.license.isEmpty()) entry.license = object.value(QStringLiteral("license")).toString();
     if (entry.licenseFile.isEmpty()) entry.licenseFile = object.value(QStringLiteral("license_file")).toString();
     if (entry.sourceUrl.isEmpty()) entry.sourceUrl = object.value(QStringLiteral("source_url")).toString();
@@ -1129,12 +1140,12 @@ void ModManager::loadInstalled()
         const QJsonObject object = value.toObject();
         Entry entry;
         entry.id = object.value(QStringLiteral("id")).toString();
-        entry.name = object.value(QStringLiteral("name")).toString(entry.id);
+        entry.name = object.value(QStringLiteral("name")).toString();
         entry.description = object.value(QStringLiteral("description")).toString();
         entry.author = object.value(QStringLiteral("author")).toString();
         entry.version = object.value(QStringLiteral("catalog_version")).toString();
         entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-        entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
+        entry.icon = object.value(QStringLiteral("icon")).toString();
         entry.iconUrl = object.value(QStringLiteral("icon_url")).toString();
         entry.localizedName = object.value(QStringLiteral("localized_name")).toString(entry.name);
         for (const QJsonValue &v : object.value(QStringLiteral("tags")).toArray()) entry.tags.append(v.toString());

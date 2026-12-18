@@ -106,6 +106,7 @@ private:
     struct Impl;
     int indexOf(const QString &id) const;
     void setError(const QString &message); void setLoading(bool loading); void loadInstalled(); bool saveInstalled();
+    static void applyManifestPresentation(Entry &entry);
     void registerInstalled(Entry &entry); void applyManifestMetadata(Entry &entry);
     void updateRow(int row, const QList<int> &roles = QList<int>{}); void failEntry(int row, const QString &message);
     void requestDownloadTicket(int row); void startPackageDownload(int row, const QUrl &url, const QString &expectedSha, qint64 expectedSize);
