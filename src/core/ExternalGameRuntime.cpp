@@ -20,6 +20,7 @@
 #include "LegacyAudioFacade.h"
 #include "GameSaveSession.h"
 #include "GameSave.h"
+#include "GameNetworkBudget.h"
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -55,19 +56,40 @@ public:
 class RestrictedNam final : public QNetworkAccessManager
 {
 public:
-    RestrictedNam(bool allowHttps,QObject *parent=nullptr):QNetworkAccessManager(parent),m_allowHttps(allowHttps){}
+    RestrictedNam(bool allowHttps, std::shared_ptr<GameNetworkBudget> budget, QObject *parent)
+        : QNetworkAccessManager(parent), m_allowHttps(allowHttps), m_budget(std::move(budget)) {}
 protected:
     QNetworkReply *createRequest(Operation op,const QNetworkRequest &request,QIODevice *outgoing=nullptr) override
     {
         const QString scheme=request.url().scheme().toLower();
-        if(m_allowHttps && scheme==QStringLiteral("https")) return QNetworkAccessManager::createRequest(op,request,outgoing);
+        if (m_allowHttps && scheme==QStringLiteral("https")) {
+            const qint64 upload = outgoing ? (outgoing->isSequential() ? -1 : outgoing->bytesAvailable()) : 0;
+            if (m_budget->reserve(upload)) {
+                QNetworkRequest limited(request);
+                limited.setTransferTimeout(15000);
+                limited.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+                auto *source = QNetworkAccessManager::createRequest(op, limited, outgoing);
+                return new GameNetworkReply(source, m_budget);
+            }
+        }
         return new DeniedNetworkReply(request,this);
     }
-private: bool m_allowHttps=false;
+private:
+    const bool m_allowHttps;
+    const std::shared_ptr<GameNetworkBudget> m_budget;
 };
 class RestrictedNamFactory final : public QQmlNetworkAccessManagerFactory
 {
-public: explicit RestrictedNamFactory(bool allowHttps):m_allowHttps(allowHttps){} QNetworkAccessManager *create(QObject *parent) override{return new RestrictedNam(m_allowHttps,parent);} private: bool m_allowHttps=false;
+public:
+    explicit RestrictedNamFactory(bool allowHttps) : m_allowHttps(allowHttps) {}
+    QNetworkAccessManager *create(QObject *parent) override
+    {
+        return new RestrictedNam(m_allowHttps, m_budget, parent);
+    }
+    void retire() { m_budget->retire(); }
+private:
+    const bool m_allowHttps;
+    const std::shared_ptr<GameNetworkBudget> m_budget = std::make_shared<GameNetworkBudget>();
 };
 
 struct ExternalGameRuntime::Impl
@@ -122,6 +144,7 @@ void ExternalGameRuntime::unload()
         if (m_diagnostics) m_diagnostics->detachEngine(oldEngine);
         if (auto *save = qobject_cast<GameSave *>(m_services.value(QStringLiteral("GameSave")))) save->setEngine(nullptr);
     }
+    if (oldFactory) oldFactory->retire();
     if (oldItem) { oldItem->setVisible(false); oldItem->setParentItem(nullptr); }
     // A legacy close call can arrive from inside the engine being closed.
     // Retire its objects after that JavaScript invocation returns.

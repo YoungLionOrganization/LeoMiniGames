@@ -101,6 +101,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 6.2 Define enforceable external QML isolation — [#58](https://github.com/YoungLionOrganization/LeoMiniGames/issues/58) — [Architecture L409–L415](ARCHITECTURE.md#L409-L415)
   - [ ] 6.3 Scope external network permissions — [#59](https://github.com/YoungLionOrganization/LeoMiniGames/issues/59) — [Architecture L417–L423](ARCHITECTURE.md#L417-L423)
   - [ ] 6.4 Bound game network resources — [#60](https://github.com/YoungLionOrganization/LeoMiniGames/issues/60) — [Architecture L425–L431](ARCHITECTURE.md#L425-L431)
+    - Evidence from e12c06c50f4c8b91bf6032b22fba979f60047990 on Linux x86_64 with Qt 6.8.2. Direct GCC AddressSanitizer builds of tests/test_game_network.cpp with src/core/GameNetworkBudget.cpp passed loopback transfer, deadline, redirect, budget and cancellation checks on three runs. src/core/ExternalGameRuntime.cpp passed syntax validation. Full QML engine, HTTPS and device CI pending.
   - [ ] 6.5 Bound external component startup — [#61](https://github.com/YoungLionOrganization/LeoMiniGames/issues/61) — [Architecture L433–L439](ARCHITECTURE.md#L433-L439)
   - [ ] 6.6 Define deterministic simulation services — [Architecture L441–L445](ARCHITECTURE.md#L441-L445)
   - [ ] 6.7 Maintain legacy and modern compatibility adapters — [Architecture L447–L451](ARCHITECTURE.md#L447-L451)

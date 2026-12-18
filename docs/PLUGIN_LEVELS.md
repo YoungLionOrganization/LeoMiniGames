@@ -39,3 +39,7 @@ Level 3 still does not mean “anything goes.” The host may deny dangerous fil
 | Large simulation / heavy AI | Poor | Limited-Feasible | Best fit |
 | Custom native renderer/library | No | No | Yes, reviewed |
 | Arbitrary native OS/process access | No | No | Not automatically; policy-controlled |
+
+### External QML network limits
+
+When the host permits HTTPS, network managers created for the same external game engine share four simultaneous requests and 64 MiB of cumulative application payload per session. Each upload must have a known size of at most 1 MiB. Each response is limited to 4 MiB and each request to 15 seconds. The host rejects automatic redirects and cancels pending transfers when the game unloads. These limits cover the QML network manager path. They do not provide process isolation or account for transport overhead.
