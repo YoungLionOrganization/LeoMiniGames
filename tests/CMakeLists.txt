@@ -108,7 +108,7 @@ set(COMPAT_FIXTURE_DIR ${CMAKE_SOURCE_DIR}/tests/fixtures/compat)
 set(COMPAT_RCC_DIR ${CMAKE_CURRENT_BINARY_DIR}/compat-rcc)
 file(MAKE_DIRECTORY ${COMPAT_RCC_DIR})
 set(COMPAT_RCC_FILES)
-foreach(name IN ITEMS v0_5_canonical v0_5_legacy_prefix v0_6_services v0_7_modern v0_7_migration unsupported_api malicious_legacy_namespace)
+foreach(name IN ITEMS v0_5_canonical v0_5_legacy_prefix v0_6_services v0_7_modern v0_7_migration unsupported_api unsupported_minimum unsupported_capability malicious_legacy_namespace)
     file(GLOB_RECURSE fixture_inputs CONFIGURE_DEPENDS ${COMPAT_FIXTURE_DIR}/${name}/*)
     set(out ${COMPAT_RCC_DIR}/${name}.rcc)
     add_custom_command(
