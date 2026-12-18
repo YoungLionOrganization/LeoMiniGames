@@ -13,6 +13,10 @@
 #include "GameResources.h"
 #include "GameI18nSession.h"
 #include "LegacyLanguageFacade.h"
+#include "GameViewportSession.h"
+#include "GameThemeFacade.h"
+#include "GameLifecycleFacade.h"
+#include "GameRuntime.h"
 #include "LegacyAudioFacade.h"
 #include "GameSaveSession.h"
 #include "GameSave.h"
@@ -201,6 +205,18 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
             service = m_impl->wrap<GameI18nSession>(translations);
         else if (auto *language = qobject_cast<LegacyLanguageFacade *>(service))
             service = m_impl->bind(language);
+        else if (auto *theme = qobject_cast<GameThemeFacade *>(service))
+            service = m_impl->bind(theme);
+        else if (auto *lifecycle = qobject_cast<GameLifecycleFacade *>(service))
+            service = m_impl->bind(lifecycle);
+        else if (auto *viewport = qobject_cast<GameViewport *>(service))
+            service = m_impl->wrap<GameViewportSession>(viewport);
+        else if (qobject_cast<GameRuntime *>(service)) {
+            // Compatibility queries are stateless and need no host connection.
+            auto *runtime = new GameRuntime(m_impl->engine);
+            m_impl->sessions.insert(service, runtime);
+            service = runtime;
+        }
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);

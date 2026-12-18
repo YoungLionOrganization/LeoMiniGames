@@ -10,6 +10,8 @@
 #include "core/LegacyLanguageFacade.h"
 #include "core/LanguageManager.h"
 #include "core/GameThemeFacade.h"
+#include "core/ThemeManager.h"
+#include "core/GameViewport.h"
 #include "core/GameResources.h"
 #include "core/GameI18n.h"
 #include "core/GameRuntime.h"
@@ -71,7 +73,9 @@ int main(int argc, char **argv) {
     SettingsManager settings(data.filePath("settings.ini"));
     GameSettings gameSettings(&settings); LegacySettingsFacade legacySettings(&settings); LegacyAudioFacade legacyAudio(nullptr);
     LanguageManager language(&settings); LegacyLanguageFacade legacyLanguage(&language);
-    GameThemeFacade theme(nullptr); GameResources resources; GameRuntime gameRuntime;
+    GameViewport viewport;
+    ThemeManager themeManager(&paths);
+    GameThemeFacade theme(&themeManager); GameResources resources; GameRuntime gameRuntime;
     GameInput gameInput;
     GameI18n translations;
     GameStats stats(&paths);
@@ -83,7 +87,7 @@ int main(int argc, char **argv) {
     Haptics haptics(nullptr, [&](int ms) { vibrations.append(ms); });
     GameRandom random;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameI18n",&translations},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameLogger",&logger},{"Haptics",&haptics},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameI18n",&translations},{"GameTheme",&theme},{"Viewport",&viewport},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameLogger",&logger},{"Haptics",&haptics},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
@@ -130,6 +134,21 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *screen = scope->contextProperty("Viewport").value<QObject *>();
+        auto *styles = qobject_cast<GameThemeFacade *>(scope->contextProperty("GameTheme").value<QObject *>());
+        auto *life = qobject_cast<GameLifecycleFacade *>(scope->contextProperty("Lifecycle").value<QObject *>());
+        check(screen && styles && life && life->gameId() == id, "active presentation services");
+        check(styles == scope->contextProperty("ThemeRuntime").value<QObject *>(), "theme aliases identical");
+        checkApi(screen, GameViewport::staticMetaObject);
+        auto *compat = qobject_cast<GameRuntime *>(scope->contextProperty("GameRuntime").value<QObject *>());
+        check(compat && compat != &gameRuntime && compat->capabilities() == gameRuntime.capabilities(),
+              "runtime metadata remains compatible");
+        viewport.update(640, 480);
+        check(screen->property("safeWidth").toReal() == 640, "host dimensions visible");
+        check(QMetaObject::invokeMethod(screen, "update", Qt::QueuedConnection,
+                  Q_ARG(qreal, 70.0), Q_ARG(qreal, 50.0))
+              && QMetaObject::invokeMethod(styles, "applyTheme", Qt::QueuedConnection, Q_ARG(QString, "late-missing"))
+              && QMetaObject::invokeMethod(life, "unload", Qt::QueuedConnection), "queue stale display and unload");
         auto *files = qobject_cast<GameResources *>(scope->contextProperty("GameResources").value<QObject *>());
         auto *lang = qobject_cast<LegacyLanguageFacade *>(scope->contextProperty("Lang").value<QObject *>());
         auto *locales = scope->contextProperty("GameI18n").value<QObject *>();
@@ -240,6 +259,13 @@ int main(int argc, char **argv) {
         check(logNotifications == 0 && log->lastError().isEmpty(), "retired logger hides new errors");
         check(!feedback->available(), "retired feedback unavailable");
         feedback->pulse("light");
+        QObject replacement;
+        lifecycle.attach(&replacement, "replacement");
+        viewport.update(800, 600);
+        themeManager.applyTheme("current-missing");
+        const auto currentError = themeManager.lastError();
+        check(!currentError.isEmpty() && styles->lastError().isEmpty(), "retired theme facade detached");
+        check(!screen->property("valid").toBool() && life->gameId().isEmpty(), "retired display and game hidden");
         resources.activate("locale_fixture");
         translations.activate("locale_fixture", "en", {"en"});
         translations.setLanguage("en");
@@ -279,6 +305,10 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(viewport.safeWidth() == 800, "retired dimensions ignored");
+        check(themeManager.lastError() == currentError, "retired theme selection ignored");
+        check(lifecycle.gameId() == "replacement", "retired unload ignored");
+        lifecycle.unload();
         check(staleUrl.isEmpty(), "retired resource path hidden");
         check(result == "fallback" && translations.text("default") == "english", "replacement translation isolated");
         check(translations.language() == "en" && language.language() == "en", "retired language changes ignored");

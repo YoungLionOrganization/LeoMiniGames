@@ -26,3 +26,9 @@ QString GameThemeFacade::installedVersion(const QString&id)const{return m_theme?
 bool GameThemeFacade::applyTheme(const QString&id){return m_theme&&m_theme->applyTheme(id);}
 QString GameThemeFacade::lastError() const{return m_theme?m_theme->lastError():QString();}
 QStringList GameThemeFacade::capabilities() const{return {QStringLiteral("read_tokens"),QStringLiteral("live_revision"),QStringLiteral("legacy_theme_selection")};}
+
+void GameThemeFacade::retire()
+{
+    if (m_theme) disconnect(m_theme, nullptr, this, nullptr);
+    m_theme = nullptr;
+}
