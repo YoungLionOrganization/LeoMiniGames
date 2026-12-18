@@ -131,6 +131,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 8.6 Provide contrast and high-contrast recovery — [#76](https://github.com/YoungLionOrganization/LeoMiniGames/issues/76) — [Architecture L575–L581](ARCHITECTURE.md#L575-L581)
   - [ ] 8.7 Preview theme without global activation — [#77](https://github.com/YoungLionOrganization/LeoMiniGames/issues/77) — [Architecture L583–L589](ARCHITECTURE.md#L583-L589)
   - [ ] 8.8 Recover interrupted theme update — [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) — [Architecture L591–L597](ARCHITECTURE.md#L591-L597)
+    - Evidence from de9ece06586edbca2377b92bacb9a11e3216780a on Linux x86_64 using Qt 6.8.2 and GCC. tests/test_theme_package.cpp failed on the uncommitted candidate before the fix. All 57 assertions passed with src/core/ThemeManager.cpp, including simulated interrupted copy, failed deletion, stale writer, removal, corrupt index and legacy migration. Windows and power-loss durability remain unverified.
   - [ ] 8.9 Complete semantic token coverage — [Architecture L599–L603](ARCHITECTURE.md#L599-L603)
   - [ ] 8.10 Qualify theme SDK and market UX — [Architecture L605–L609](ARCHITECTURE.md#L605-L609)
 

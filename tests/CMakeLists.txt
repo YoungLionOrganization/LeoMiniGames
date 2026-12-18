@@ -230,7 +230,7 @@ add_test(NAME credential_store_order COMMAND test_credential_order)
 set(THEME_RCC_DIR ${CMAKE_CURRENT_BINARY_DIR}/theme-rcc)
 file(MAKE_DIRECTORY ${THEME_RCC_DIR})
 set(THEME_RCC_FILES)
-foreach(name IN ITEMS valid outside cycle bad_api bad_version legacy_data legacy_outside legacy_bad_id legacy_bad_data qml_payload)
+foreach(name IN ITEMS valid updated outside cycle bad_api bad_version legacy_data legacy_outside legacy_bad_id legacy_bad_data qml_payload)
     file(GLOB_RECURSE theme_inputs CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/fixtures/themes/${name}/*)
     set(out ${THEME_RCC_DIR}/${name}.rcc)
     add_custom_command(OUTPUT ${out}
