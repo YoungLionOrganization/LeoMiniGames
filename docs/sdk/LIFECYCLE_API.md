@@ -42,3 +42,5 @@ The active `GameSave` object uses the host’s checkpoint data and runs migratio
 On unload, `GameEvents` stops sending and receiving events. `GameStats` and `Achievements` stop forwarding changes, hide the next game’s identity and ignore late writes and retries. Progress already committed by the active game remains available when it reopens.
 
 After unload, `GameLogger` stops reporting new errors and ignores queued log calls. Late `Haptics` commands no longer request vibration. An effect already sent to the device can finish.
+
+`GameResources` resolves paths for the game that opened the engine. After unload, URL lookups return empty URLs and file checks return false. `Lang` and `GameI18n` stop accepting language changes. Retired translation calls return the supplied fallback or key without reading the next game's bundle.

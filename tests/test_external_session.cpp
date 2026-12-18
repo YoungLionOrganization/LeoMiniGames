@@ -11,6 +11,7 @@
 #include "core/LanguageManager.h"
 #include "core/GameThemeFacade.h"
 #include "core/GameResources.h"
+#include "core/GameI18n.h"
 #include "core/GameRuntime.h"
 #include "core/GameAudio.h"
 #include "core/GameInputSession.h"
@@ -72,6 +73,7 @@ int main(int argc, char **argv) {
     LanguageManager language(&settings); LegacyLanguageFacade legacyLanguage(&language);
     GameThemeFacade theme(nullptr); GameResources resources; GameRuntime gameRuntime;
     GameInput gameInput;
+    GameI18n translations;
     GameStats stats(&paths);
     Achievements achievements(&paths);
     GameEvents events;
@@ -81,13 +83,14 @@ int main(int argc, char **argv) {
     Haptics haptics(nullptr, [&](int ms) { vibrations.append(ms); });
     GameRandom random;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameLogger",&logger},{"Haptics",&haptics},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameI18n",&translations},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameLogger",&logger},{"Haptics",&haptics},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
         check(RccPackageInspector::mount(package,inspected),"legacy mount");
         const QString id=inspected.packageId;
         diagnostics.activate(id,"fixture","ExternalRcc"); legacySettings.activate(id);gameSettings.activate(id);legacyAudio.activate(id);gameAudio.activate(id,true);resources.activate(id);
+        translations.activate(id, "en", {"en", "tr"});
         stats.activate(id);
         achievements.activate(id);
         save.activate(id,"fixture",inspected.manifest.value(QStringLiteral("save_version")).toInt(1));
@@ -127,6 +130,19 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *files = qobject_cast<GameResources *>(scope->contextProperty("GameResources").value<QObject *>());
+        auto *lang = qobject_cast<LegacyLanguageFacade *>(scope->contextProperty("Lang").value<QObject *>());
+        auto *locales = scope->contextProperty("GameI18n").value<QObject *>();
+        check(files && lang && locales, "resource and language services available");
+        checkApi(locales, GameI18n::staticMetaObject);
+        check(files->gameId() == id && files->url("Main.qml").path().startsWith("/mods/" + id + "/"),
+              "active resource scope");
+        lang->setLanguage("tr");
+        check(language.language() == "tr" && locales->setProperty("language", "tr")
+              && translations.language() == "tr", "active language selection");
+        check(QMetaObject::invokeMethod(lang, "setLanguage", Qt::QueuedConnection, Q_ARG(QString, "de"))
+              && QMetaObject::invokeMethod(locales, "setLanguage", Qt::QueuedConnection, Q_ARG(QString, "de")),
+              "queue old language changes");
         auto *log = qobject_cast<GameLoggerFacade *>(scope->contextProperty("GameLogger").value<QObject *>());
         auto *feedback = qobject_cast<Haptics *>(scope->contextProperty("Haptics").value<QObject *>());
         check(log && feedback, "logging and feedback available");
@@ -224,6 +240,17 @@ int main(int argc, char **argv) {
         check(logNotifications == 0 && log->lastError().isEmpty(), "retired logger hides new errors");
         check(!feedback->available(), "retired feedback unavailable");
         feedback->pulse("light");
+        resources.activate("locale_fixture");
+        translations.activate("locale_fixture", "en", {"en"});
+        translations.setLanguage("en");
+        language.setLanguage("en");
+        QString result;
+        check(QMetaObject::invokeMethod(locales, "text", Qt::DirectConnection, Q_RETURN_ARG(QString, result),
+              Q_ARG(QString, "default"), Q_ARG(QString, "fallback")), "read through retired translations");
+        const auto staleUrl = files->url("i18n/en.json");
+        check(!files->exists("i18n/en.json") && resources.exists("i18n/en.json"), "retired file lookup isolated");
+        check(locales->property("gameId").toString().isEmpty() && lang->availableLanguages().isEmpty(),
+              "retired language metadata hidden");
         stats.activate("replacement");
         achievements.activate("replacement");
         events.emitEvent("replacement");
@@ -252,6 +279,9 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(staleUrl.isEmpty(), "retired resource path hidden");
+        check(result == "fallback" && translations.text("default") == "english", "replacement translation isolated");
+        check(translations.language() == "en" && language.language() == "en", "retired language changes ignored");
         check(vibrations.size() == 2, "retired feedback ignored");
         check(diagnostics.lastError() == "replacement", "retired log ignored");
         check(!clock.paused(), "retired pause ignored");

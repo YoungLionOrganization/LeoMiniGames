@@ -201,7 +201,7 @@ add_executable(test_app_session test_app_session.cpp)
 target_link_libraries(test_app_session PRIVATE lmg_core)
 add_test(NAME app_session_ownership COMMAND test_app_session)
 
-add_executable(test_external_session test_external_session.cpp fixtures/runtime/runtime.qrc)
+add_executable(test_external_session test_external_session.cpp fixtures/runtime/runtime.qrc fixtures/i18n/locales.qrc)
 target_link_libraries(test_external_session PRIVATE lmg_core)
 add_dependencies(test_external_session compat_rcc_fixtures)
 add_test(NAME external_engine_session COMMAND test_external_session ${COMPAT_RCC_DIR})
