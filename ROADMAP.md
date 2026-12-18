@@ -36,6 +36,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 1.6 Separate installed and remote metadata — [Architecture L97–L101](ARCHITECTURE.md#L97-L101)
   - [ ] 1.7 Centralize SemVer and capability negotiation — [Architecture L103–L107](ARCHITECTURE.md#L103-L107)
   - [ ] 1.8 Refresh library without restart — [Architecture L109–L113](ARCHITECTURE.md#L109-L113)
+    - Model evidence at 1a3307879af5d97a0252b83cb88bdaf2d8814243 on Debian 13 x86_64 with Qt 6.8.2 and GCC. A direct build of tests/test_library_refresh.cpp reproduced selection loss when a second RCC was installed. src/core/GameRegistry.cpp now preserves surviving rows by ID. With v0_7_modern and v0_6_services the selection, query, failed update, reinstall, reorder and removal checks passed twice, including QT_FATAL_WARNINGS=1. tests/test_registry_collision.cpp passed. Visual focus and device checks remain open.
 
 ### 2. Installed trust and provenance (P0)
 
