@@ -27,3 +27,9 @@ void GameLifecycleFacade::foreground() { if (m_lifecycle) m_lifecycle->foregroun
 void GameLifecycleFacade::save() { if (m_lifecycle) m_lifecycle->save(); }
 void GameLifecycleFacade::close() { if (m_lifecycle) m_lifecycle->close(); }
 void GameLifecycleFacade::unload() { if (m_lifecycle) m_lifecycle->unload(); }
+
+void GameLifecycleFacade::retire()
+{
+    if (m_lifecycle) disconnect(m_lifecycle, nullptr, this, nullptr);
+    m_lifecycle = nullptr;
+}

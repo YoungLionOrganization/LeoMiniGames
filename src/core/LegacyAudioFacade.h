@@ -16,6 +16,13 @@ public:
     bool available() const;
     bool ready() const { return true; }
     QString version() const { return QStringLiteral("0.7"); }
+    LegacyAudioFacade *createSession(QObject *owner) const
+    {
+        auto *session = new LegacyAudioFacade(m_audio, owner);
+        session->activate(m_gameId);
+        return session;
+    }
+    void retire() { m_audio = nullptr; m_gameId.clear(); }
     void activate(const QString &gameId);
     Q_INVOKABLE QStringList capabilities() const;
     Q_INVOKABLE void play(const QString &name);

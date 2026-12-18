@@ -11,6 +11,8 @@ class LegacyLanguageFacade final : public QObject
     Q_PROPERTY(QVariantList availableLanguages READ availableLanguages CONSTANT)
 public:
     explicit LegacyLanguageFacade(LanguageManager *language, QObject *parent = nullptr);
+    LegacyLanguageFacade *createSession(QObject *owner) const { return new LegacyLanguageFacade(m_language, owner); }
+    void retire();
     QString language() const;
     QVariantList availableLanguages() const;
     Q_INVOKABLE QString text(const QString &source, const QString &languageDependency = QString{}) const;

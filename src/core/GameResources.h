@@ -14,6 +14,13 @@ public:
     QString gameId() const { return m_gameId; }
     bool ready() const { return true; }
     QString version() const { return QStringLiteral("0.7"); }
+    GameResources *createSession(QObject *owner) const
+    {
+        auto *session = new GameResources(owner);
+        session->activate(m_gameId);
+        return session;
+    }
+    void retire() { m_gameId.clear(); }
     void activate(const QString &gameId);
     Q_INVOKABLE QUrl url(const QString &relativePath) const;
     Q_INVOKABLE bool exists(const QString &relativePath) const;

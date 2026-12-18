@@ -1,6 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ExternalGameRuntime.h"
 #include "PluginDiagnostics.h"
+#include "LegacyAppFacade.h"
+#include "LegacySettingsFacade.h"
+#include "GameSettingsSession.h"
+#include "GameAudioSession.h"
+#include "GameInputSession.h"
+#include "GameProgressSession.h"
+#include "GameSimulationSession.h"
+#include "GameLoggerFacade.h"
+#include "Haptics.h"
+#include "GameResources.h"
+#include "GameI18nSession.h"
+#include "LegacyLanguageFacade.h"
+#include "GameViewportSession.h"
+#include "GameThemeFacade.h"
+#include "GameLifecycleFacade.h"
+#include "GameRuntime.h"
+#include "LegacyAudioFacade.h"
+#include "GameSaveSession.h"
 #include "GameSave.h"
 #include "GameNetworkBudget.h"
 #include <QQmlComponent>
@@ -13,6 +31,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+#include <functional>
+#include <utility>
 
 class DeniedNetworkReply final : public QNetworkReply
 {
@@ -75,6 +95,25 @@ private:
 struct ExternalGameRuntime::Impl
 {
     QQmlEngine *engine = nullptr;
+    QHash<QObject *, QObject *> sessions;
+    QList<std::function<void()>> retirements;
+
+    template<class T> QObject *bind(T *host)
+    {
+        return bind(host, host->createSession(engine));
+    }
+    template<class Session, class Host> QObject *wrap(Host *host)
+    {
+        return bind(host, new Session(host, engine));
+    }
+    template<class Session> QObject *bind(QObject *host, Session *session)
+    {
+        retirements.append([guard = QPointer(session)] {
+            if (guard) guard->retire();
+        });
+        sessions.insert(host, session);
+        return session;
+    }
     std::unique_ptr<RestrictedNamFactory> networkFactory;
     quint64 generation = 0;
     bool destroying = false;
@@ -90,6 +129,10 @@ void ExternalGameRuntime::setServices(const QHash<QString,QObject*>&services){m_
 void ExternalGameRuntime::unload()
 {
     const quint64 generation=++m_impl->generation;
+    for (const auto &retire : std::as_const(m_impl->retirements))
+        retire();
+    m_impl->retirements.clear();
+    m_impl->sessions.clear();
     QPointer<QQuickItem> oldItem = m_item;
     QPointer<QQmlEngine> oldEngine = m_impl->engine;
     const auto oldFactory = std::shared_ptr<RestrictedNamFactory>(m_impl->networkFactory.release());
@@ -146,7 +189,60 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
     // QML singletons are created in the engine root context, not the entry
     // component's child context. Each game already owns an isolated engine;
     // publish the same restricted facades there so imported host modules work.
-    QQmlContext *context=m_impl->engine->rootContext();for(auto it=m_services.cbegin();it!=m_services.cend();++it)context->setContextProperty(it.key(),it.value());context->setContextProperty(QStringLiteral("ExternalGameId"),gameId);
+    QQmlContext *context = m_impl->engine->rootContext();
+    for (auto it = m_services.cbegin(); it != m_services.cend(); ++it) {
+        QObject *service = it.value();
+        if (auto *existing = m_impl->sessions.value(service))
+            service = existing;
+        else if (auto *app = qobject_cast<LegacyAppFacade *>(service))
+            service = m_impl->bind(app);
+        else if (auto *legacy = qobject_cast<LegacySettingsFacade *>(service))
+            service = m_impl->bind(legacy);
+        else if (auto *settings = qobject_cast<GameSettings *>(service))
+            service = m_impl->wrap<GameSettingsSession>(settings);
+        else if (auto *legacyAudio = qobject_cast<LegacyAudioFacade *>(service))
+            service = m_impl->bind(legacyAudio);
+        else if (auto *audio = qobject_cast<GameAudio *>(service))
+            service = m_impl->wrap<GameAudioSession>(audio);
+        else if (auto *input = qobject_cast<GameInput *>(service))
+            service = m_impl->wrap<GameInputSession>(input);
+        else if (auto *save = qobject_cast<GameSave *>(service))
+            service = m_impl->wrap<GameSaveSession>(save);
+        else if (auto *stats = qobject_cast<GameStats *>(service))
+            service = m_impl->wrap<GameStatsSession>(stats);
+        else if (auto *awards = qobject_cast<Achievements *>(service))
+            service = m_impl->wrap<AchievementsSession>(awards);
+        else if (auto *events = qobject_cast<GameEvents *>(service))
+            service = m_impl->wrap<GameEventsSession>(events);
+        else if (auto *clock = qobject_cast<GameClock *>(service))
+            service = m_impl->wrap<GameClockSession>(clock);
+        else if (auto *random = qobject_cast<GameRandom *>(service))
+            service = m_impl->wrap<GameRandomSession>(random);
+        else if (auto *logger = qobject_cast<GameLoggerFacade *>(service))
+            service = m_impl->bind(logger);
+        else if (auto *haptics = qobject_cast<Haptics *>(service))
+            service = m_impl->bind(haptics);
+        else if (auto *resources = qobject_cast<GameResources *>(service))
+            service = m_impl->bind(resources);
+        else if (auto *translations = qobject_cast<GameI18n *>(service))
+            service = m_impl->wrap<GameI18nSession>(translations);
+        else if (auto *language = qobject_cast<LegacyLanguageFacade *>(service))
+            service = m_impl->bind(language);
+        else if (auto *theme = qobject_cast<GameThemeFacade *>(service))
+            service = m_impl->bind(theme);
+        else if (auto *lifecycle = qobject_cast<GameLifecycleFacade *>(service))
+            service = m_impl->bind(lifecycle);
+        else if (auto *viewport = qobject_cast<GameViewport *>(service))
+            service = m_impl->wrap<GameViewportSession>(viewport);
+        else if (qobject_cast<GameRuntime *>(service)) {
+            // Compatibility queries are stateless and need no host connection.
+            auto *runtime = new GameRuntime(m_impl->engine);
+            m_impl->sessions.insert(service, runtime);
+            service = runtime;
+        }
+        context->setContextProperty(it.key(), service);
+    }
+    context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);
     QQmlComponent component(m_impl->engine,source,QQmlComponent::PreferSynchronous);
     const auto componentError=[&component] {
         QStringList errors;for(const QQmlError &error:component.errors())errors<<error.toString();
