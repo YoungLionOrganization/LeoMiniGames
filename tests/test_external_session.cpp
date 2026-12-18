@@ -1,5 +1,6 @@
 #include "core/AppPaths.h"
 #include "core/GameProgressSession.h"
+#include "core/GameSimulationSession.h"
 #include "core/SettingsManager.h"
 #include "core/LegacySettingsFacade.h"
 #include "core/GameSettings.h"
@@ -72,8 +73,10 @@ int main(int argc, char **argv) {
     GameStats stats(&paths);
     Achievements achievements(&paths);
     GameEvents events;
+    GameClock clock;
+    GameRandom random;
     GameAudio gameAudio(nullptr,&settings); GameLifecycleFacade legacyLifecycle(&lifecycle);
-    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
+    runtime.setServices({{"GameSave",&save},{"App",&facade},{"Settings",&legacySettings},{"GameSettings",&gameSettings},{"Audio",&legacyAudio},{"Lang",&legacyLanguage},{"GameTheme",&theme},{"ThemeRuntime",&theme},{"GameAudio",&gameAudio},{"GameInput",&gameInput},{"GameEvents",&events},{"GameClock",&clock},{"GameRandom",&random},{"GameStats",&stats},{"Achievements",&achievements},{"Lifecycle",&legacyLifecycle},{"GameRuntime",&gameRuntime},{"GameResources",&resources}});
     for (const QString &fixture : {QStringLiteral("v0_5_canonical"),QStringLiteral("v0_5_legacy_prefix"),QStringLiteral("v0_6_services"),QStringLiteral("v0_7_modern")}) {
         const QString package=QString::fromLocal8Bit(argv[1])+QLatin1Char('/')+fixture+QStringLiteral(".rcc");
         const auto inspected=RccPackageInspector::inspect(package); check(inspected.valid,"legacy inspection");
@@ -119,6 +122,24 @@ int main(int argc, char **argv) {
         };
         checkApi(audio, GameAudio::staticMetaObject);
         checkApi(input, GameInput::staticMetaObject);
+        auto *timer = scope->contextProperty("GameClock").value<QObject *>();
+        auto *rng = scope->contextProperty("GameRandom").value<QObject *>();
+        auto *sessionRng = qobject_cast<GameRandomSession *>(rng);
+        check(timer && sessionRng, "clock and random available");
+        checkApi(timer, GameClock::staticMetaObject);
+        checkApi(rng, GameRandom::staticMetaObject);
+        check(timer->setProperty("timeScale", 2.0) && clock.timeScale() == 2.0,
+              "active time scale reaches host");
+        check(rng->setProperty("state", QStringLiteral("a1")) && random.state() == "a1",
+              "active state reaches host generator");
+        GameRandom reference;
+        reference.setState("a1");
+        const QVariantList cards{1, 2, 3, 4, 5};
+        check(sessionRng->shuffled(cards) == reference.shuffled(cards) && random.state() == reference.state(),
+              "active shuffle preserves host sequence");
+        check(QMetaObject::invokeMethod(timer, "pause", Qt::QueuedConnection) &&
+              QMetaObject::invokeMethod(rng, "seed", Qt::QueuedConnection, Q_ARG(QString, "late")),
+              "queue previous clock pause and seed");
         auto *metrics = scope->contextProperty("GameStats").value<QObject *>();
         auto *awards = scope->contextProperty("Achievements").value<QObject *>();
         auto *bus = scope->contextProperty("GameEvents").value<QObject *>();
@@ -163,7 +184,22 @@ int main(int argc, char **argv) {
             legacy->setSoundEnabled(!sound);
         }, Qt::QueuedConnection);
         QMetaObject::invokeMethod(modern, [modern, &delivered] { ++delivered; modern->clear(); }, Qt::QueuedConnection);
-        controller.closeGame();
+        QString replacementState;
+        QObject::connect(sessionRng, &GameRandomSession::stateChanged, &listener, [&] {
+            controller.closeGame();
+            clock.reset();
+            random.seed("replacement");
+            replacementState = random.state();
+        }, Qt::SingleShotConnection);
+        sessionRng->shuffled(cards);
+        check(!replacementState.isEmpty() && random.state() == replacementState,
+              "closing during shuffle stops all further draws");
+        timer->setProperty("timeScale", 3.0);
+        rng->setProperty("state", QStringLiteral("b2"));
+        check(clock.timeScale() == 1.0 && timer->property("timeScale").toDouble() == 0.0,
+              "retired scale write and read isolated");
+        check(random.state() == replacementState && sessionRng->state().isEmpty(),
+              "retired random state inaccessible");
         stats.activate("replacement");
         achievements.activate("replacement");
         events.emitEvent("replacement");
@@ -192,6 +228,8 @@ int main(int argc, char **argv) {
         check(presses == 1, "retired session no longer receives host events");
         check(!sessionInput->isPressed("run"), "retired session cannot read replacement input");
         QCoreApplication::processEvents();
+        check(!clock.paused(), "retired pause ignored");
+        check(random.state() == replacementState, "retired seed ignored");
         check(eventCount == 2, "retired event suppressed");
         check(stats.counter("wins") == 0, "retired win ignored");
         check(!achievements.isUnlocked("first"), "retired unlock ignored");

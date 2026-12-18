@@ -7,6 +7,7 @@
 #include "GameAudioSession.h"
 #include "GameInputSession.h"
 #include "GameProgressSession.h"
+#include "GameSimulationSession.h"
 #include "LegacyAudioFacade.h"
 #include "GameSaveSession.h"
 #include "GameSave.h"
@@ -181,6 +182,10 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
             service = m_impl->wrap<AchievementsSession>(awards);
         else if (auto *events = qobject_cast<GameEvents *>(service))
             service = m_impl->wrap<GameEventsSession>(events);
+        else if (auto *clock = qobject_cast<GameClock *>(service))
+            service = m_impl->wrap<GameClockSession>(clock);
+        else if (auto *random = qobject_cast<GameRandom *>(service))
+            service = m_impl->wrap<GameRandomSession>(random);
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);
