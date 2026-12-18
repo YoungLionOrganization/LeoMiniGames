@@ -299,7 +299,8 @@ add_executable(test_sdk_examples test_sdk_examples.cpp ${CMAKE_SOURCE_DIR}/resou
 target_link_libraries(test_sdk_examples PRIVATE lmg_core)
 add_dependencies(test_sdk_examples sdk_rcc_examples)
 add_test(NAME sdk_examples COMMAND test_sdk_examples ${SDK_RCC_DIR})
-set_tests_properties(sdk_examples PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+add_test(NAME sdk_examples_async COMMAND test_sdk_examples ${SDK_RCC_DIR} --async)
+set_tests_properties(sdk_examples sdk_examples_async PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
 
 # The native SDK is independently buildable; compile it on each desktop test kit.
 # This does not load the module or grant the host's native trust permission.
