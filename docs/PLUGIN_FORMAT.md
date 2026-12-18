@@ -6,6 +6,8 @@
 
 Legacy minimum fields such as `id`, `name`, `version`, `entry` and optional `icon`/`icon_path` remain valid. New fields are additive and optional. A missing v0.6 field must not invalidate an otherwise valid legacy plugin.
 
+The optional `min_app_version` field in a mod manifest or a mod or theme catalog row specifies the minimum launcher version. Omit the field when there is no minimum. If supplied, use a complete version string such as `0.7.3`. A launcher at `0.7.3-rc.2` precedes `0.7.3`. Build metadata does not affect precedence. An invalid minimum blocks the download. The separate QML API fields still accept their documented API tokens.
+
 Typical package:
 
 ```text

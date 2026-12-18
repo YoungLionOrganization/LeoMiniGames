@@ -7,6 +7,14 @@
 #include <QJsonArray>
 
 namespace PackageCompatibility {
+inline bool meetsAppMinimum(const QJsonValue &minimum)
+{
+    if (minimum.isUndefined()) return true;
+    const auto requested = LmgSemVer::parseSemVer(minimum.toString());
+    const auto current = LmgSemVer::parseSemVer(QCoreApplication::applicationVersion());
+    return requested.valid && current.valid && LmgSemVer::compareSemVer(current, requested) >= 0;
+}
+
 inline QString error(const QJsonObject &manifest) {
     QStringList required;
     const QJsonValue requirements = manifest.value(QStringLiteral("required_capabilities"));
@@ -23,12 +31,8 @@ inline QString error(const QJsonObject &manifest) {
     GameRuntime runtime;
     const auto compatibility = runtime.checkCompatibility(manifest.value(QStringLiteral("api_version")).toString(), manifest.value(QStringLiteral("min_api_version")).toString(), required);
     if (!compatibility.value(QStringLiteral("ok")).toBool()) return compatibility.value(QStringLiteral("error")).toString();
-    const QString minimum = manifest.value(QStringLiteral("min_app_version")).toString();
-    if (!minimum.isEmpty()) {
-        const auto requested = LmgSemVer::parseSemVer(minimum);
-        const auto current = LmgSemVer::parseSemVer(QCoreApplication::applicationVersion());
-        if (!requested.valid || !current.valid || LmgSemVer::compareSemVer(current, requested) < 0) return QStringLiteral("Package requires a newer or unsupported application version.");
-    }
+    if (!meetsAppMinimum(manifest.value(QStringLiteral("min_app_version"))))
+        return QStringLiteral("Package requires a newer or unsupported application version.");
     const QJsonValue schema = manifest.value(QStringLiteral("save_version"));
     if (!schema.isUndefined() && (!schema.isDouble() || schema.toInt(-1) < 1 || schema.toDouble() != schema.toInt())) return QStringLiteral("Invalid package save schema.");
     return QString{};
