@@ -35,6 +35,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 1.5 Consume bounded catalog pagination — `667661ca8cfe6dcefee4e97787bce1ceea908521` · Debian 13 / Qt 6.8.2 · src/core/CatalogPages.h · tests/test_catalog_pages.cpp · direct g++ build and /tmp/r33/test passed 101-item mod and theme catalogs, cancellation, overlaps and failed pages. CI pending — [#33](https://github.com/YoungLionOrganization/LeoMiniGames/issues/33) — [Architecture L89–L95](ARCHITECTURE.md#L89-L95)
   - [ ] 1.6 Separate installed and remote metadata — [Architecture L97–L101](ARCHITECTURE.md#L97-L101)
   - [ ] 1.7 Centralize SemVer and capability negotiation — [Architecture L103–L107](ARCHITECTURE.md#L103-L107)
+    - At 481ada74f0a8374c639a04665bfbd510f114842f on Debian 13 x86_64 with GCC and Qt 6.8.2, tests/test_catalog_operations.cpp first reproduced a download with an invalid minimum. Direct builds passed 73 catalog/update and 61 theme package assertions after sharing src/core/PackageCompatibility.h and src/core/SemVer.h across both catalogs. Missing optional minima remain accepted. Malformed minima fail before download, and prerelease and build metadata ordering is covered in tests/test_theme_package.cpp. Platform CI pending.
   - [ ] 1.8 Refresh library without restart — [Architecture L109–L113](ARCHITECTURE.md#L109-L113)
 
 ### 2. Installed trust and provenance (P0)
