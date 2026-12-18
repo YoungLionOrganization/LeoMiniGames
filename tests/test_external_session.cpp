@@ -25,6 +25,10 @@
 #include "core/GameLifecycle.h"
 #include "core/PluginDiagnostics.h"
 #include "core/RccPackageInspector.h"
+#include <QTcpServer>
+#include <QNetworkProxy>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QGuiApplication>
 #include <QMetaMethod>
 #include <QQuickItem>
@@ -342,6 +346,49 @@ int main(int argc, char **argv) {
     check(RccPackageInspector::mount(modernFile,modernInspection),"mount reentry fixture");
     const QUrl modernUrl("qrc:/mods/modern_v07_fixture/Main.qml");
     save.activate("modern_v07_fixture","fixture",1);
+    {
+        // A loopback listener keeps the request pending without a remote server or certificate.
+        QTcpServer endpoint;
+        check(endpoint.listen(QHostAddress::LocalHost), "local endpoint");
+        const QNetworkRequest request(QUrl(QStringLiteral("https://127.0.0.1:%1/").arg(endpoint.serverPort())));
+        auto managerForGame = [&]() {
+            auto *engine = qmlEngine(runtime.item());
+            check(engine, "engine available");
+            auto *manager = engine->networkAccessManager();
+            manager->setProxy(QNetworkProxy::NoProxy);
+            return manager;
+        };
+        gameSettings.activate("modern_v07_fixture");
+        check(runtime.load(&container, modernUrl, "modern_v07_fixture", true), "network enabled");
+        QPointer<QNetworkAccessManager> old = managerForGame();
+        QPointer<QNetworkReply> pending = old->get(request);
+        check(!pending->isFinished() && pending->error() == QNetworkReply::NoError, "request pending");
+        auto *oldSettings = qobject_cast<GameSettingsSession *>(
+            QQmlEngine::contextForObject(runtime.item())->contextProperty("GameSettings").value<QObject *>());
+        check(oldSettings, "network callback uses session settings");
+        gameSettings.setValue("flag", 8);
+        int finished = 0;
+        QObject::connect(pending, &QNetworkReply::finished, &endpoint, [&] {
+            ++finished;
+            oldSettings->clear();
+        });
+        check(runtime.load(&container, modernUrl, "modern_v07_fixture", false), "replace without network permission");
+        check(finished == 1 && pending && pending->isFinished()
+              && pending->error() == QNetworkReply::OperationCanceledError, "unload cancels exactly once");
+        check(gameSettings.value("flag").toInt() == 8, "cancellation sees retired settings");
+        check(old && old->get(request)->error() == QNetworkReply::ContentAccessDenied, "old manager revoked immediately");
+        QPointer<QNetworkAccessManager> denied = managerForGame();
+        check(denied != old && denied->get(request)->error() == QNetworkReply::ContentAccessDenied,
+              "replacement does not inherit permission");
+        check(runtime.load(&container, modernUrl, "modern_v07_fixture", true), "reopen with network permission");
+        check(denied && denied->get(request)->error() == QNetworkReply::ContentAccessDenied, "no permission gained by prior engine");
+        auto *fresh = managerForGame()->get(request);
+        check(fresh->error() == QNetworkReply::NoError, "fresh permission independent");
+        runtime.unload();
+        check(fresh->error() == QNetworkReply::OperationCanceledError, "fresh request also cancelled");
+        QCoreApplication::processEvents();
+        check(!old && !denied && !pending && finished == 1, "retired managers and replies destroyed");
+    }
     bool cancelled=false;
     const auto cancelConnection=QObject::connect(&runtime,&ExternalGameRuntime::changed,&app,[&]{
         if(runtime.status()=="loading"&&!cancelled){cancelled=true;runtime.unload();}
