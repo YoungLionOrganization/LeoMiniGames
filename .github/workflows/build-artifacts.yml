@@ -392,7 +392,7 @@ jobs:
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+          bash tools/ci/install_android_sdk.sh "platform-tools" "platforms;${ANDROID_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
@@ -422,8 +422,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl" "${{ matrix.abi }}"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure
@@ -493,7 +492,7 @@ jobs:
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+          bash tools/ci/install_android_sdk.sh "platform-tools" "platforms;${ANDROID_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
       - name: Install all Android Qt ABIs
@@ -524,8 +523,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure multi-ABI

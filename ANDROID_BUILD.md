@@ -2,6 +2,10 @@
 
 LeoMiniGames' Android target uses Qt's Android `qt-cmake` wrapper and Ninja. The supported project contract is Android SDK Platform 36, Build Tools 36.0.0 and NDK r27c (`27.2.12479018`). Qt 6.10 uses JDK 17+; the supported Qt 6.11 configuration uses JDK 21.
 
+## Installed APK catalog probe
+
+The Android smoke job retries the installed APK probe at most twice when the emulator reports that it cannot resolve the catalog host before TLS begins. It keeps each failed DNS log in the smoke output and waits two and four seconds before retrying. A persistent lookup failure fails the job. Certificate errors and HTTP responses do not trigger DNS retries. The strict catalog check still requires certificate validation and HTTP 200.
+
 ## Windows: recommended local build
 
 Install **both** a desktop/host Qt kit and the Android ABI kit for the same Qt version. For example, for Qt 6.11.1 install `llvm-mingw_64` (host) plus `android_arm64_v8a` (target). Then from the repository root:
@@ -47,3 +51,7 @@ GitHub Actions uses the same SDK/NDK contract and tests all four Qt Android ABIs
 ## Manifest/package metadata
 
 `AndroidManifest.xml` intentionally uses Qt substitution placeholders for version/app name. The package id and SDK/version values are defined on the CMake target (`QT_ANDROID_PACKAGE_NAME`, `QT_ANDROID_VERSION_*`, `QT_ANDROID_*_SDK_VERSION`). Do not reintroduce a hard-coded manifest `package=` attribute; current Android tooling treats that field as deprecated for namespace/applicationId management.
+
+## Android OpenSSL build dependencies in CI
+
+The Ubuntu 24.04 CI and artifact jobs install patchelf, Perl and Make using the runner's signed Ubuntu sources in `/etc/apt/sources.list.d/ubuntu.sources`. This keeps unrelated vendor repository outages out of Android setup. The override applies only to these APT commands. Ubuntu index failures stop the job. The subsequent build still verifies the OpenSSL source digest.

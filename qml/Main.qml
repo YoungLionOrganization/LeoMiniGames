@@ -37,13 +37,13 @@ ApplicationWindow {
     Dialog {
         id: saveFailure
         anchors.centerIn: parent
-        width: Math.min(window.width - 24, 440)
+        width: Math.min(window.width - Constants.u24, Constants.u440)
         modal: true
         title: qsTr("Game progress could not be saved")
         closePolicy: Popup.NoAutoClose
         property string reason: ""
         contentItem: Column {
-            spacing: 12
+            spacing: Constants.dialogGap
             Label {
                 width: parent.width
                 wrapMode: Text.Wrap
