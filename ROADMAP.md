@@ -43,6 +43,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 2.1 Reopen trusted installation and compare saved provenance — [Architecture L121–L125](ARCHITECTURE.md#L121-L125)
   - [ ] 2.2 Prevent mutable catalog labels from elevating installed trust — [Architecture L127–L131](ARCHITECTURE.md#L127-L131)
   - [ ] 2.3 Verify independent publisher signatures — [#68](https://github.com/YoungLionOrganization/LeoMiniGames/issues/68) — [Architecture L133–L139](ARCHITECTURE.md#L133-L139)
+    - Test-only evidence at 66807c8f771ec8f3d2e3850991048396fbbe701c on Debian 13 x86_64 with OpenSSL 3.5.7. python3 tests/test_publisher_signature.py passed eight synthetic checks for canonical bytes, valid and invalid signatures, digest and size mismatches, metadata changes, unknown publishers, rotation and revocation. docs/PLUGIN_FORMAT.md describes the experiment. Production key policy, runtime verification and migration remain open.
   - [ ] 2.4 Separate compatibility, authenticity, and review — [Architecture L141–L145](ARCHITECTURE.md#L141-L145)
   - [ ] 2.5 Freeze authorization and revocation semantics — [Architecture L147–L151](ARCHITECTURE.md#L147-L151)
 
