@@ -26,8 +26,12 @@ is_rate_limited() {
 
 is_transient_gradle_failure() {
   local log="$1"
+  # Gradle also reports "Could not GET" for permanent client errors.
+  if grep -Eqi '(status code |HTTP response code: |HTTP/[0-9.]+ )(400|401|403|404|410)([^0-9]|$)' "$log"; then
+    return 1
+  fi
   is_rate_limited "$log" || grep -Eqi \
-    'gradle-distributions|services\.gradle\.org/distributions|github\.com/gradle/gradle-distributions|Server returned HTTP response code: 5[0-9]{2}|HTTP/[0-9.]+ 5[0-9]{2}|Read timed out|Connection reset|Connection refused|Temporary failure|Could not GET|Could not HEAD|Remote host terminated the handshake' \
+    'gradle-distributions|services\.gradle\.org/distributions|github\.com/gradle/gradle-distributions|Server returned HTTP response code: 5[0-9]{2}|HTTP/[0-9.]+ 5[0-9]{2}|status code 5[0-9]{2}|Read timed out|Connection reset|Connection refused|Temporary failure|Could not GET|Could not HEAD|Remote host terminated the handshake' \
     "$log"
 }
 
@@ -63,6 +67,19 @@ while (( attempt <= MAX_ATTEMPTS )); do
     # Exponential cooldown plus jitter avoids synchronized retries across ABIs.
     delay=$((30 * (2 ** (attempt - 1))))
     if (( delay > 240 )); then delay=240; fi
+    # Only accept explicit delta-seconds. Avoid shell arithmetic on raw log text.
+    retry_after=$(awk '
+      tolower($1) == "retry-after:" && NF == 2 {
+        sub(/\r$/, "", $2)
+        if ($2 ~ /^[0-9]+$/ && $2 + 0 > largest) largest = $2 + 0
+      }
+      END { print (largest > 240 ? 241 : largest + 0) }
+    ' "$log")
+    if (( retry_after > 240 )); then
+      echo "HTTP 429: Retry-After exceeds the 240s cooldown budget." >&2
+      exit "$rc"
+    fi
+    if (( retry_after > delay )); then delay=$retry_after; fi
     delay=$((delay + RANDOM % 16))
     echo "HTTP 429: cooling down for ${delay}s before retry." >&2
   else
