@@ -128,6 +128,14 @@ struct SnapshotBudget {
         return true;
     }
 
+    bool snapshotPayload(const QJSValue &payload, QVariant *out)
+    {
+        // GameSave::set charges the root map's CBOR header, but counts nodes
+        // and depth from its values. Allow exactly that wrapper here too.
+        ++nodes;
+        return snapshot(QVariant::fromValue(payload), -1, out);
+    }
+
     bool snapshot(const QVariant &input, int depth, QVariant *out)
     {
         if (depth > 64 || nodes <= 0 || bytes < 9) return false;
@@ -137,6 +145,11 @@ struct SnapshotBudget {
             if (js.isQObject() || js.isCallable() || js.isError() || js.isRegExp()
                 || js.isDate() || js.isQMetaObject() || js.isUrl()) return false;
             if (js.isObject()) {
+                // Qt wraps native lists and byte arrays as non-Array objects.
+                // Retain JS objects so ordinary maps still use the bounded walk.
+                const QVariant native = js.toVariant(QJSValue::RetainJSObjects);
+                if (native.typeId() == QMetaType::QVariantList || native.typeId() == QMetaType::QByteArray)
+                    return snapshot(native, depth, out);
                 --nodes;
                 bytes -= 9;
                 if (!out) return false;
@@ -420,7 +433,7 @@ bool GameSave::applyMigrations(QVariantMap &payload, int &version)
         if (generation != m_generation) return false;
         if (output.isError() || !output.isObject()) { setError(QStringLiteral("Save migration failed at schema %1.").arg(version)); return false; }
         QVariant snapshot;
-        const bool snapshotOk = SnapshotBudget{}.snapshot(QVariant::fromValue(output), 0, &snapshot);
+        const bool snapshotOk = SnapshotBudget{}.snapshotPayload(output, &snapshot);
         if (generation != m_generation) return false;
         if (!snapshotOk || snapshot.metaType() != QMetaType::fromType<QVariantMap>() || QCborValue::fromVariant(snapshot).toCbor().size() > kMaxSaveBytes) {
             setError(tr("Save migration produced invalid or oversized data.")); return false;
