@@ -201,7 +201,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 14.3 Validate update metadata and request ownership — [Architecture L903–L907](ARCHITECTURE.md#L903-L907)
   - [ ] 14.4 Exercise QtIFW maintenance lifecycle — [Architecture L909–L913](ARCHITECTURE.md#L909-L913)
   - [ ] 14.5 Test portable and distro package servicing — [Architecture L915–L919](ARCHITECTURE.md#L915-L919)
-  - [ ] 14.6 Reconcile published release metadata — [Architecture L921–L925](ARCHITECTURE.md#L921-L925)
+  - [x] 14.6 Reconcile published release metadata — `0416816c350494aaae9910c3c83b019bb769dabe` · Debian 13, GitHub releases/latest via gh api, git rev-parse and Python comparison confirmed publication on 2026-11-15, tag e674078 and 39 expected names against release/assets.json. README.md, RELEASES.md and release notes aligned. Metadata only, no binary verification — [Architecture L921–L925](ARCHITECTURE.md#L921-L925)
   - [ ] 14.7 Validate download-to-update journey — [Architecture L927–L931](ARCHITECTURE.md#L927-L931)
 
 ### 15. Cross-platform build and physical QA (P0)
