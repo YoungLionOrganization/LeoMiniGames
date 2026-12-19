@@ -32,4 +32,5 @@ private:
     SettingsManager *m_settings = nullptr;
     QString m_gameId;
     QVariantMap m_schema;
+    quint64 m_generation = 0;
 };
