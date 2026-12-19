@@ -1,4 +1,5 @@
 {
+  "CANCEL": "İPTAL",
   "Could not save settings. Check storage and try again.": "Ayarlar kaydedilemedi. Depolama alanını kontrol edip tekrar deneyin.",
   "Could not remove save slot.": "Kayıt yuvası silinemedi.",
   "Save deletion failed; recovery files remain in %1.": "Kayıt silinemedi; kurtarma dosyaları %1 konumunda korunuyor.",

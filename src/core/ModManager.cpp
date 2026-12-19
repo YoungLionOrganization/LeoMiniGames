@@ -144,6 +144,8 @@ struct ModManager::Impl
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
     CatalogPages pages;
+    // Refresh is blocked while a ticket or transfer owns its model row.
+    QHash<int, QNetworkReply *> pending;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
 };
 
@@ -535,6 +537,33 @@ void ModManager::setReservedGameIds(const QSet<QString> &ids)
         emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ErrorRole});
 }
 
+void ModManager::cancelDownload(const QString &id)
+{
+    const int row = indexOf(id);
+    if (row < 0) return;
+    auto *reply = m_impl->pending.take(row);
+    if (!reply) return;
+
+    // abort() may emit finished synchronously. Retire all manager callbacks first.
+    reply->disconnect(this);
+    const auto job = m_impl->downloads.take(reply);
+    reply->abort();
+    reply->deleteLater();
+    if (job) {
+        job->file.close();
+        if (QFile::exists(job->partPath) && !QFile::remove(job->partPath)) {
+            failEntry(row, tr("Could not remove the partial download."));
+            return;
+        }
+        QDir().rmdir(QFileInfo(job->partPath).absolutePath());
+    }
+    Entry &entry = m_entries[row];
+    entry.state = QStringLiteral("cancelled");
+    entry.operationError.clear();
+    entry.progress = 0.0;
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
+}
+
 void ModManager::install(const QString &id)
 {
     if (m_loading || m_reservedGameIds.contains(id)) return;
@@ -574,7 +603,6 @@ void ModManager::install(const QString &id)
     entry.state = QStringLiteral("resolving");
     entry.operationError.clear();
     entry.progress = 0.0;
-    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 
     const QUrl directUrl(entry.downloadUrl);
     if (directUrl.isValid() && directUrl.scheme() == QStringLiteral("https") && !directUrl.host().isEmpty()) {
@@ -610,8 +638,11 @@ void ModManager::requestDownloadTicket(int row)
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     QNetworkReply *reply = m_impl->network->get(request);
     NetworkSafety::boundJsonReply(reply, kMaxJsonResponseBytes);
+    m_impl->pending.insert(row, reply);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, row, ticketOrigin] {
+        if (m_impl->pending.value(row) != reply) return;
+        m_impl->pending.remove(row);
         const QByteArray payload = reply->readAll();
         if (payload.size() > 512 * 1024) { reply->deleteLater(); failEntry(row, QStringLiteral("Download ticket response is too large.")); return; }
         const auto error = reply->error();
@@ -651,6 +682,7 @@ void ModManager::requestDownloadTicket(int row)
         }
         startPackageDownload(row, url, m_entries[row].sha256, m_entries[row].sizeBytes);
     });
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 }
 
 void ModManager::startPackageDownload(int row, const QUrl &url,
@@ -690,7 +722,6 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
 
     entry.state = QStringLiteral("downloading");
     entry.progress = 0.0;
-    updateRow(row, {StateRole, ProgressRole});
 
     QNetworkReply *reply = NetworkSafety::getPackage(m_impl->network, url);
     reply->setReadBufferSize(256 * 1024);
@@ -700,6 +731,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
     connect(reply, &QNetworkReply::finished, deadline, &QTimer::stop);
     deadline->start(120000);
     m_impl->downloads.insert(reply, job);
+    m_impl->pending.insert(row, reply);
 
     connect(reply, &QNetworkReply::downloadProgress, this, [this, job](qint64 received, qint64 total) {
         if (!job || job->row < 0 || job->row >= m_entries.size())
@@ -746,6 +778,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             return;
         }
 
+        m_impl->pending.remove(job->row);
         bool finalWriteOk = true;
         if (reply->isOpen() && reply->isReadable() && reply->bytesAvailable() > 0) {
             const QByteArray chunk = reply->readAll();
@@ -874,6 +907,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole, IconUrlRole});
         emit modInstalled(entry.id);
     });
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 }
 
 void ModManager::uninstall(const QString &id)

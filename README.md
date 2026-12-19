@@ -245,6 +245,8 @@ Modern packages should use the documented SDK surface rather than discovering ho
 
 ## RCC package contract
 
+In the Mods catalog or Installed tab, select **Cancel** while a mod download is being prepared or transferred. This discards the partial download and keeps the installed version. You can retry immediately. Cancellation is disabled once installation starts.
+
 Canonical layout:
 
 ```text
