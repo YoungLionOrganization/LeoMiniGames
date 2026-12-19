@@ -56,6 +56,30 @@ int main(int argc, char **argv)
     game.activate("versioned", versioned);
     game.setValue("hints", true);
     if (!game.contains("hints")) qFatal("supported schema version");
+    // A schema update for the same game can change only the types of its
+    // values. The new rule must replace the old one even for equal-looking data.
+    const auto choiceSchema = [](const QVariant &choice) {
+        return QVariantMap{{"mode", QVariantMap{{"type", "enum"}, {"values", QVariantList{choice}}}}};
+    };
+    game.activate("updated", choiceSchema(1));
+    game.setValue("mode", 1);
+    int schemaChanges = 0;
+    QObject::connect(&game, &GameSettings::gameChanged, [&]{ ++schemaChanges; });
+    game.activate("updated", choiceSchema(QStringLiteral("1")));
+    game.activate("updated", choiceSchema(QStringLiteral("1")));
+    if (schemaChanges != 1) qFatal("expected one type change and no redundant notification");
+    int accepted = 0, refused = 0;
+    QObject::connect(&game, &GameSettings::valueChanged, [&]{ ++accepted; });
+    QObject::connect(&game, &GameSettings::writeRejected, [&]{ ++refused; });
+    game.setValue("mode", 1);
+    game.setValue("mode", QStringLiteral("1"));
+    if (accepted != 1 || refused != 1 || game.value("mode").typeId() != QMetaType::QString)
+        qFatal("same-game update kept the previous enum type");
+    game.activate("metadata", versioned);
+    versioned.insert("$schema", QVariantMap{{"version", "1"}});
+    game.activate("metadata", versioned);
+    game.setValue("hints", true);
+    if (game.contains("hints")) qFatal("string schema version treated as numeric after update");
     game.activate("legacy");
     game.setValue("custom/key", 7);
     if (game.value("custom/key").toInt() != 7) qFatal("legacy settings");
