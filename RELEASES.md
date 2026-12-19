@@ -8,9 +8,11 @@ LeoMiniGames uses `MAJOR.MINOR.PATCH` application versions. Patch releases may c
 
 Releases are not created merely by pushing a tag. `build-artifacts.yml` manually builds and aggregates artifacts; `publish-release.yml` is a separate guarded manual workflow. Its default `validate` mode performs release preflight only. Actual publication requires `mode=publish`, an authorized publisher and any configured approval on the protected GitHub `release` Environment.
 
-## v0.7.5 — in development
+## v0.7.5 — published 15 November 2026
 
-See the [development notes](release/notes/v0.7.5.md) for the Reaction Tap layout and Linux runtime changes. This version requires a new exact-source package build before publication.
+The [published release](https://github.com/YoungLionOrganization/LeoMiniGames/releases/tag/v0.7.5) contains 39 public assets from `e674078edb680563c1e569f974bf259ed0c02fcc`. See the [release notes](release/notes/v0.7.5.md) for changes to Reaction Tap, themes and Linux packages.
+
+The [release descriptor](release/release.json) supplies build inputs. Its `draft: true` describes the staging step during publication. GitHub records the published state. Later commits on `main` are outside the v0.7.5 tag even while the application version remains 0.7.5.
 
 ## v0.7.4 — published 31 October 2026
 

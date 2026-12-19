@@ -1,6 +1,6 @@
 # GitHub Releases and release operator guide
 
-This document describes the release pipeline. [v0.7.4 was published on 31 October 2026](https://github.com/YoungLionOrganization/LeoMiniGames/releases/tag/v0.7.4) with 39 verified assets. Always read the intended version from `release/release.json`. The pipeline is intentionally manual at the publication boundary, but asset collection, validation and GitHub Release publication are automated after the maintainer selects publish mode and approves the protected environment.
+This document describes the release pipeline. [v0.7.5 was published on 15 November 2026](https://github.com/YoungLionOrganization/LeoMiniGames/releases/tag/v0.7.5) with 39 public assets. Always read the intended version from `release/release.json`. The pipeline is intentionally manual at the publication boundary, but asset collection, validation and GitHub Release publication are automated after the maintainer selects publish mode and approves the protected environment.
 
 ## Pipeline overview
 
@@ -45,7 +45,10 @@ Wait until the whole workflow is green. In addition to per-platform artifacts it
 
 - `release-assets`
 - `update-repositories`
+- `update-manifest` (internal SHA-256 file inventory bound to the build commit and version)
 - `release-manifest` (a small internal JSON file with the candidate SHA, package sizes and SHA-256 values)
+
+The collection and publication runners need 7-Zip. The QtIFW size totals include each advertised archive's SHA-1 sidecar in both totals. Verify expanded bytes with 7-Zip test mode, without installing the package. Both publication checks use the separate inventory from the selected build run. This detects changes after collection. It does not attest to the builder's identity or replace package signatures. Older runs without the inventory require a fresh build.
 
 `release-assets` is the only artifact set used for public GitHub Release upload. The current allowlist expects 39 public files, including Arch, Debian, Fedora, Flatpak and Linux user installers. Files such as `*.aab`, `*.sha256`, `*-unsigned.zip`, `*-Legal.zip`, `Updates.xml` and repository metadata are intentionally not public Release assets.
 
@@ -204,7 +207,7 @@ Extended channels use the corresponding credentials from Music Player: `PACMAN_G
 
 Repositories are app-scoped snapshots; neither workflow overwrites shared organization-level stable APT/RPM/pacman indexes or Music Player objects. The public URL exists only after a successful distribution run. AUR and public Flathub submissions are not automated; the current host is source-available, not OSI open source, and store policies must be respected. Alpine output is a candidate for NuraOS where its package ABI/runtime are compatible; it is not a verified NuraOS device build.
 
-The Linux native CI workflow checks the declared DEB/RPM/Arch architecture against the matrix before installation; the existing clean-runtime job continues to test installed games, codecs and audio. Android emulator SDK installation retries up to three times. The Android TLS smoke probe uses the production catalog User-Agent and Accept headers; TLS certificate validation and the HTTP 200 requirement remain mandatory. On failure, Android logs selected response headers (Server, CF-Ray, CF-Mitigated, Content-Type) and the host runner performs a separate diagnostic request with the same headers. This does not turn a failed catalog test into a pass.
+The Linux native CI workflow checks the declared DEB/RPM/Arch architecture against the matrix before installation; the existing clean-runtime job continues to test installed games, codecs and audio. Android CI and artifact builds attempt SDK, NDK and emulator package installation up to three times, waiting 10 and 20 seconds between failures. The final sdkmanager failure stops the job. The Android TLS smoke probe uses the production catalog User-Agent and Accept headers; TLS certificate validation and the HTTP 200 requirement remain mandatory. On failure, Android logs selected response headers (Server, CF-Ray, CF-Mitigated, Content-Type) and the host runner performs a separate diagnostic request with the same headers. This does not turn a failed catalog test into a pass.
 
 
 ### Operator recovery after external service failures

@@ -144,6 +144,8 @@ struct ModManager::Impl
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
     CatalogPages pages;
+    // Refresh is blocked while a ticket or transfer owns its model row.
+    QHash<int, QNetworkReply *> pending;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
 };
 
@@ -177,13 +179,15 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
     const Entry &entry = m_entries.at(index.row());
     switch (role) {
     case IdRole: return entry.id;
-    case NameRole: return entry.name;
-    case LocalizedNameRole: return entry.localizedName;
+    case NameRole: return entry.name.isEmpty() ? entry.id : entry.name;
+    case LocalizedNameRole:
+        if (!entry.localizedName.isEmpty()) return entry.localizedName;
+        return entry.name.isEmpty() ? entry.id : entry.name;
     case DescriptionRole: return entry.description;
     case AuthorRole: return entry.author;
     case VersionRole: return entry.version;
     case CategoryRole: return entry.category;
-    case IconRole: return entry.icon;
+    case IconRole: return entry.icon.isEmpty() ? QStringLiteral("MOD") : entry.icon;
     case IconUrlRole: return entry.iconUrl;
     case SizeRole: return entry.sizeBytes;
     case DownloadsRole: return entry.downloads;
@@ -424,7 +428,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
             if (!validId(entry.id)) { setError(tr("Catalog contains an invalid entry.")); return; }
 
             entry.inCatalog = true;
-            entry.name = object.value(QStringLiteral("name")).toString(entry.id);
+            entry.name = object.value(QStringLiteral("name")).toString();
             entry.localizedName = object.value(QStringLiteral("localized_name")).toString(entry.name);
             entry.description = object.value(QStringLiteral("description")).toString();
             const bool authoritativeCatalog = isOfficialCatalogOrigin(catalogOrigin);
@@ -434,7 +438,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
                 : object.value(QStringLiteral("publisher")).toString(object.value(QStringLiteral("author")).toString(QStringLiteral("Unknown")));
             entry.version = object.value(QStringLiteral("version")).toString();
             entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-            entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
+            entry.icon = object.value(QStringLiteral("icon")).toString();
             entry.iconUrl = object.value(QStringLiteral("icon_url")).toString();
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("rcc-v1"));
@@ -496,6 +500,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
                 entry.installedMountRoot = local.installedMountRoot;
                 entry.settingsSchema = local.settingsSchema;
                 entry.installedManifest = local.installedManifest;
+                applyManifestPresentation(entry);
                 if (entry.license.isEmpty()) entry.license = local.license;
                 if (entry.licenseFile.isEmpty()) entry.licenseFile = local.licenseFile;
                 if (entry.sourceUrl.isEmpty()) entry.sourceUrl = local.sourceUrl;
@@ -533,6 +538,33 @@ void ModManager::setReservedGameIds(const QSet<QString> &ids)
     m_reservedGameIds = ids;
     if (!m_entries.isEmpty())
         emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ErrorRole});
+}
+
+void ModManager::cancelDownload(const QString &id)
+{
+    const int row = indexOf(id);
+    if (row < 0) return;
+    auto *reply = m_impl->pending.take(row);
+    if (!reply) return;
+
+    // abort() may emit finished synchronously. Retire all manager callbacks first.
+    reply->disconnect(this);
+    const auto job = m_impl->downloads.take(reply);
+    reply->abort();
+    reply->deleteLater();
+    if (job) {
+        job->file.close();
+        if (QFile::exists(job->partPath) && !QFile::remove(job->partPath)) {
+            failEntry(row, tr("Could not remove the partial download."));
+            return;
+        }
+        QDir().rmdir(QFileInfo(job->partPath).absolutePath());
+    }
+    Entry &entry = m_entries[row];
+    entry.state = QStringLiteral("cancelled");
+    entry.operationError.clear();
+    entry.progress = 0.0;
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 }
 
 void ModManager::install(const QString &id)
@@ -574,7 +606,6 @@ void ModManager::install(const QString &id)
     entry.state = QStringLiteral("resolving");
     entry.operationError.clear();
     entry.progress = 0.0;
-    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 
     const QUrl directUrl(entry.downloadUrl);
     if (directUrl.isValid() && directUrl.scheme() == QStringLiteral("https") && !directUrl.host().isEmpty()) {
@@ -610,12 +641,14 @@ void ModManager::requestDownloadTicket(int row)
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     QNetworkReply *reply = m_impl->network->get(request);
     NetworkSafety::boundJsonReply(reply, kMaxJsonResponseBytes);
+    m_impl->pending.insert(row, reply);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, row, ticketOrigin] {
+        if (m_impl->pending.value(row) != reply) return;
+        m_impl->pending.remove(row);
         const QByteArray payload = reply->readAll();
         if (payload.size() > 512 * 1024) { reply->deleteLater(); failEntry(row, QStringLiteral("Download ticket response is too large.")); return; }
         const auto error = reply->error();
-        const QString errorString = reply->errorString();
         reply->deleteLater();
 
         if (row < 0 || row >= m_entries.size())
@@ -625,15 +658,7 @@ void ModManager::requestDownloadTicket(int row)
             return;
         }
         if (error != QNetworkReply::NoError) {
-            QString serverMessage;
-            QJsonParseError serverParseError;
-            const QJsonDocument serverDoc = QJsonDocument::fromJson(payload, &serverParseError);
-            if (serverParseError.error == QJsonParseError::NoError && serverDoc.isObject())
-                serverMessage = serverDoc.object().value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
-
-            if (serverMessage.isEmpty())
-                serverMessage = errorString;
-            failEntry(row, QStringLiteral("Download ticket failed: %1").arg(serverMessage));
+            failEntry(row, QStringLiteral("Download ticket failed (network error %1).").arg(int(error)));
             return;
         }
 
@@ -660,6 +685,7 @@ void ModManager::requestDownloadTicket(int row)
         }
         startPackageDownload(row, url, m_entries[row].sha256, m_entries[row].sizeBytes);
     });
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 }
 
 void ModManager::startPackageDownload(int row, const QUrl &url,
@@ -671,7 +697,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         failEntry(row, tr("Game ID conflict during download resolution."));
         return;
     }
-    if (!url.userInfo().isEmpty() || !url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty()) {
+    if (!NetworkSafety::packageUrlAllowed(url)) {
         failEntry(row, QStringLiteral("Mod downloads require a valid HTTPS URL."));
         return;
     }
@@ -699,13 +725,8 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
 
     entry.state = QStringLiteral("downloading");
     entry.progress = 0.0;
-    updateRow(row, {StateRole, ProgressRole});
 
-    QNetworkRequest request(url);
-    request.setRawHeader("Accept", "application/octet-stream");
-    request.setTransferTimeout(60000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_impl->network->get(request);
+    QNetworkReply *reply = NetworkSafety::getPackage(m_impl->network, url);
     reply->setReadBufferSize(256 * 1024);
     auto *deadline = new QTimer(reply);
     deadline->setSingleShot(true);
@@ -713,6 +734,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
     connect(reply, &QNetworkReply::finished, deadline, &QTimer::stop);
     deadline->start(120000);
     m_impl->downloads.insert(reply, job);
+    m_impl->pending.insert(row, reply);
 
     connect(reply, &QNetworkReply::downloadProgress, this, [this, job](qint64 received, qint64 total) {
         if (!job || job->row < 0 || job->row >= m_entries.size())
@@ -759,6 +781,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             return;
         }
 
+        m_impl->pending.remove(job->row);
         bool finalWriteOk = true;
         if (reply->isOpen() && reply->isReadable() && reply->bytesAvailable() > 0) {
             const QByteArray chunk = reply->readAll();
@@ -773,7 +796,6 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         job->file.close();
 
         const auto error = reply->error();
-        const QString errorString = reply->errorString();
         reply->deleteLater();
 
         if (job->row < 0 || job->row >= m_entries.size()) {
@@ -784,7 +806,9 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         Entry &entry = m_entries[job->row];
         if (error != QNetworkReply::NoError || job->received > kMaxModBytes || job->received > job->expectedSize || !finalWriteOk) {
             QFile::remove(job->partPath);
-            failEntry(job->row, QStringLiteral("Download failed: %1").arg(errorString));
+            failEntry(job->row, error == QNetworkReply::NoError
+                ? QStringLiteral("Download failed size or storage checks.")
+                : QStringLiteral("Download failed (network error %1).").arg(int(error)));
             return;
         }
 
@@ -883,9 +907,11 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
             QDir().rmdir(oldVersionDir);
         }
 
-        updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole, IconUrlRole});
+        updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole,
+                             NameRole, LocalizedNameRole, IconRole, IconUrlRole});
         emit modInstalled(entry.id);
     });
+    updateRow(row, {StateRole, ErrorRole, ProgressRole});
 }
 
 void ModManager::uninstall(const QString &id)
@@ -1020,6 +1046,21 @@ bool ModManager::networkAllowedFor(const QString &id) const
     return false;
 }
 
+// Keep generic labels in data() so a sparse catalog cannot mask the package.
+void ModManager::applyManifestPresentation(Entry &entry)
+{
+    const auto &object = entry.installedManifest;
+    if (entry.name.isEmpty()) entry.name = object.value(QStringLiteral("name")).toString();
+    if (entry.localizedName.isEmpty()) entry.localizedName = entry.name;
+    if (entry.icon.isEmpty()) entry.icon = object.value(QStringLiteral("icon")).toString();
+    const QString iconPath = object.value(QStringLiteral("icon_path")).toString();
+    if (!iconPath.isEmpty() && safeEntryPath(iconPath)) {
+        const QString resourceIcon = QStringLiteral(":/mods/%1/%2").arg(entry.id, iconPath);
+        if (QFileInfo::exists(resourceIcon))
+            entry.iconUrl = QStringLiteral("qrc:/mods/%1/%2").arg(entry.id, iconPath);
+    }
+}
+
 void ModManager::applyManifestMetadata(Entry &entry)
 {
     QFile file(QStringLiteral(":/mods/%1/manifest.json").arg(entry.id));
@@ -1035,18 +1076,10 @@ void ModManager::applyManifestMetadata(Entry &entry)
         return;
 
     entry.installedManifest = object;
-    if (entry.name.isEmpty()) entry.name = object.value(QStringLiteral("name")).toString(entry.id);
-    if (entry.localizedName.isEmpty()) entry.localizedName = entry.name;
+    applyManifestPresentation(entry);
     if (entry.description.isEmpty()) entry.description = object.value(QStringLiteral("description")).toString();
     if (entry.author.isEmpty()) entry.author = object.value(QStringLiteral("publisher")).toString(object.value(QStringLiteral("author")).toString());
     if (entry.category.isEmpty()) entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-    if (entry.icon.isEmpty()) entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
-    const QString iconPath = object.value(QStringLiteral("icon_path")).toString();
-    if (!iconPath.isEmpty() && safeEntryPath(iconPath)) {
-        const QString resourceIcon = QStringLiteral(":/mods/%1/%2").arg(entry.id, iconPath);
-        if (QFileInfo::exists(resourceIcon))
-            entry.iconUrl = QStringLiteral("qrc:/mods/%1/%2").arg(entry.id, iconPath);
-    }
     if (entry.license.isEmpty()) entry.license = object.value(QStringLiteral("license")).toString();
     if (entry.licenseFile.isEmpty()) entry.licenseFile = object.value(QStringLiteral("license_file")).toString();
     if (entry.sourceUrl.isEmpty()) entry.sourceUrl = object.value(QStringLiteral("source_url")).toString();
@@ -1111,6 +1144,10 @@ void ModManager::registerInstalled(Entry &entry)
         return;
     }
 
+    // The index may describe an older catalog snapshot. Legacy packages
+    // without a version still need the stored installation value.
+    const auto version = inspection.manifest.value(QStringLiteral("version")).toString();
+    if (!version.isEmpty()) entry.installedVersion = version;
     entry.installed = true;
     entry.state = QStringLiteral("installed");
     applyManifestMetadata(entry);
@@ -1141,12 +1178,12 @@ void ModManager::loadInstalled()
         const QJsonObject object = value.toObject();
         Entry entry;
         entry.id = object.value(QStringLiteral("id")).toString();
-        entry.name = object.value(QStringLiteral("name")).toString(entry.id);
+        entry.name = object.value(QStringLiteral("name")).toString();
         entry.description = object.value(QStringLiteral("description")).toString();
         entry.author = object.value(QStringLiteral("author")).toString();
         entry.version = object.value(QStringLiteral("catalog_version")).toString();
         entry.category = object.value(QStringLiteral("category")).toString(QStringLiteral("Mod"));
-        entry.icon = object.value(QStringLiteral("icon")).toString(QStringLiteral("MOD"));
+        entry.icon = object.value(QStringLiteral("icon")).toString();
         entry.iconUrl = object.value(QStringLiteral("icon_url")).toString();
         entry.localizedName = object.value(QStringLiteral("localized_name")).toString(entry.name);
         for (const QJsonValue &v : object.value(QStringLiteral("tags")).toArray()) entry.tags.append(v.toString());

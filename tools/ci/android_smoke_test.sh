@@ -26,9 +26,13 @@ adb shell pidof "$APP_ID" > "$OUT/pid.txt" || true
 python3 "$(dirname "$0")/validate_android_logcat.py" "$OUT/logcat.txt" "$OUT/pid.txt"
 
 # Use the actual installed Qt/OpenSSL backend, not host curl or an ELF-only test.
-adb shell am force-stop "$APP_ID"
-adb logcat -c
-adb shell am start -W -n "$ACTIVITY" --ez xyz.younglion.leominigames.tlsSmokeTest true > "$OUT/tls-launch.txt"
+launch_tls_probe() {
+  adb shell am force-stop "$APP_ID"
+  adb logcat -c
+  adb shell am start -W -n "$ACTIVITY" --ez xyz.younglion.leominigames.tlsSmokeTest true > "$OUT/tls-launch.txt"
+}
+dns_retries=0
+launch_tls_probe
 for attempt in $(seq 1 40); do
   adb logcat -d > "$OUT/tls-logcat.txt"
   if grep -Fq 'PASS: HTTPS catalog probe; certificate validated;' "$OUT/tls-logcat.txt"; then
@@ -36,6 +40,18 @@ for attempt in $(seq 1 40); do
     exit 0
   fi
   if grep -Eq 'FAIL: TLS backend unavailable|FAIL: HTTPS catalog probe' "$OUT/tls-logcat.txt"; then
+    # A freshly booted emulator can report HostNotFound before DNS is ready.
+    # Restart only this probe and retain the original polling bound.
+    if (( dns_retries < 2 && attempt < 40 )) &&
+       grep -Fq 'FAIL: HTTPS catalog probe: Host leominigames.younglion.xyz not found HTTP 0 encrypted= false' "$OUT/tls-logcat.txt" &&
+       ! grep -Fq 'FAIL: TLS backend unavailable' "$OUT/tls-logcat.txt"; then
+      dns_retries=$((dns_retries + 1))
+      cp "$OUT/tls-logcat.txt" "$OUT/tls-dns-$dns_retries.txt"
+      echo "Catalog DNS unavailable, retrying installed APK probe ($dns_retries/2)" >&2
+      sleep "$((dns_retries * 2))"
+      launch_tls_probe
+      continue
+    fi
     # PR-only isolation of the known production-origin denial (#17). The actual
     # Qt backend must have completed a verified TLS handshake. Never allow a
     # missing backend, unencrypted reply, another HTTP status or a timeout.

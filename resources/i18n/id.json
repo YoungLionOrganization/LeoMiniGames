@@ -1,11 +1,13 @@
 {
   "Game preparation timed out.": "Waktu persiapan game habis.",
+  "CANCEL": "BATAL",
   "Could not save settings. Check storage and try again.": "Pengaturan tidak dapat disimpan. Periksa penyimpanan dan coba lagi.",
   "Settings": "Pengaturan",
   "Mods": "Mod",
   "Language": "Bahasa",
   "Audio": "Audio",
   "Sound effects": "Efek suara",
+  "Use %1 for updates.": "Gunakan %1 untuk pembaruan.",
   "Volume": "Volume",
   "Visuals": "Tampilan",
   "Animations": "Animasi",

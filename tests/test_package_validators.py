@@ -6,6 +6,8 @@ import json
 import zipfile
 import tempfile
 import unittest
+from unittest import mock
+import re
 import io
 import tarfile
 
@@ -214,18 +216,44 @@ class PackageValidators(unittest.TestCase):
         manifest['source_sha']='d'*40
         with self.assertRaises(ValueError):qa.validate(report,sha,manifest)
 
-    def test_update_repository_rejects_stale_version_and_changed_payload(self):
+    def test_update_repository_sizes_and_integrity(self):
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder)
+            root = Path(folder)
+            data = b'fixture'
+            sha = 'a' * 40
             for arch in repositories.ARCHES:
-                repo=root/'windows'/arch;component=repo/'xyz.younglion.leominigames';component.mkdir(parents=True)
-                (repo/'Updates.xml').write_text('<Updates><PackageUpdate><Name>xyz.younglion.leominigames</Name><Version>0.7.3</Version><UpdateFile CompressedSize="7" UncompressedSize="7"/><DownloadableArchives>content.7z</DownloadableArchives></PackageUpdate></Updates>')
-                payload=component/'0.7.3content.7z';payload.write_bytes(b'fixture')
-                Path(str(payload)+'.sha1').write_text(hashlib.sha1(b'fixture').hexdigest())
-            repositories.validate(root,'0.7.3')
-            with self.assertRaises(ValueError):repositories.validate(root,'0.7.2')
-            payload.write_bytes(b'changed')
-            with self.assertRaises(ValueError):repositories.validate(root,'0.7.3')
+                repo = root/'windows'/arch
+                component = repo/'xyz.younglion.leominigames'
+                component.mkdir(parents=True)
+                for name in ['a.7z', 'b.7z']:
+                    payload = component/('0.7.3' + name)
+                    payload.write_bytes(data)
+                    sidecar = Path(str(payload) + '.sha1')
+                    sidecar.write_text(hashlib.sha1(data).hexdigest())
+                xml = repo/'Updates.xml'
+                valid = ('<Updates><PackageUpdate><Name>xyz.younglion.leominigames</Name>'
+                         '<Version>0.7.3</Version><UpdateFile CompressedSize="94" UncompressedSize="100"/>'
+                         '<DownloadableArchives>a.7z,b.7z</DownloadableArchives></PackageUpdate></Updates>')
+                xml.write_text(valid)
+            with mock.patch.object(repositories, 'expanded_size', return_value=10):
+                repositories.validate(root, '0.7.3')
+                with self.assertRaisesRegex(ValueError, 'stale'):
+                    repositories.validate(root, '0.7.2')
+                for field in ('CompressedSize', 'UncompressedSize'):
+                    xml.write_text(re.sub(field + '="[0-9]+"', field + '="1"', valid))
+                    with self.assertRaisesRegex(ValueError, field):
+                        repositories.validate(root, '0.7.3')
+                xml.write_text(valid)
+                expected = repositories.manifest(root, '0.7.3', sha)
+                repositories.verify(root, '0.7.3', sha, expected)
+                with self.assertRaisesRegex(ValueError, 'manifest'):
+                    repositories.verify(root, '0.7.3', 'b' * 40, expected)
+                payload.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'checksum'):
+                    repositories.validate(root, '0.7.3')
+                sidecar.write_text(hashlib.sha1(b'changed').hexdigest())
+                with self.assertRaisesRegex(ValueError, 'manifest'):
+                    repositories.verify(root, '0.7.3', sha, expected)
 
     def test_qa_cannot_pass_pending_or_wrong_commit(self):
         report={'version':'0.7.3','source_sha':'a','targets':{name:{'passed':False} for name in qa.TARGETS}}

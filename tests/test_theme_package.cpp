@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QDir>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QUrl>
@@ -45,5 +46,58 @@ int main(int argc,char **argv) {
  check(themes.number("metric.radius.md")==17&&themes.number("alias.motion.standard.duration")==180,"legacy geometry overrides preserve complete default timing");
  check(themes.surface("surface.app").value("fillType")=="solid","legacy colors do not inherit an unrelated default gradient");
  check(themes.removeTheme("legacy_data"),"legacy theme unmounts using the same servicing path");
+ const QString updated=QString::fromLocal8Bit(argv[1])+"/updated.rcc";
+ QFile next(updated);
+ check(next.open(QIODevice::ReadOnly),"second generation fixture");
+ const QString nextHash=QString::fromLatin1(QCryptographicHash::hash(next.readAll(),QCryptographicHash::Sha256).toHex());
+ const QString firstPath=paths.themes()+"/"+hash.left(24)+".rcc";
+ const QString nextPath=paths.themes()+"/"+nextHash.left(24)+".rcc";
+ {
+   ThemeManager writer(&paths);
+   check(writer.installThemeRcc(source),"install before interruption");
+   check(QFile::copy(updated,nextPath),"simulate crash after candidate copy");
+ }
+ {
+   ThemeManager writer(&paths);
+   check(writer.installedVersion("test_theme")=="1.0.0","uncommitted copy ignored");
+#ifdef Q_OS_UNIX
+   // Keep the mapped inode alive but make QFile::remove fail at its old path.
+   check(QFile::rename(firstPath, firstPath+".held") && QDir().mkdir(firstPath),"inject cleanup failure");
+#endif
+   check(writer.updateThemeRcc(updated),"commit replacement");
+#ifdef Q_OS_UNIX
+   check(QDir().rmdir(firstPath) && QFile::remove(firstPath+".held"),"restore fixture directory");
+#endif
+   check(QFile::copy(source,firstPath),"simulate old file left after commit");
+ }
+ {
+   ThemeManager reader(&paths);
+   check(!themes.installThemeRcc(source),"stale manager cannot overwrite changed generation");
+   check(reader.installedVersion("test_theme")=="2.0.0" && reader.themeCount()==2,"committed version wins over stale file");
+   check(reader.removeTheme("test_theme"),"remove committed theme");
+ }
+ {
+   ThemeManager reader(&paths);
+   check(!reader.isInstalled("test_theme"),"orphan cannot resurrect removed theme");
+ }
+
+ const QString index=paths.themes()+"/installed-v1.json";
+ QFile broken(index);
+ check(broken.open(QIODevice::WriteOnly) && broken.write("{") == 1,"corrupt index fixture");
+ broken.close();
+ {
+   ThemeManager reader(&paths);
+   check(!reader.isInstalled("test_theme") && !reader.installThemeRcc(updated),"broken index cannot activate or overwrite orphans");
+ }
+ check(QFile::remove(index),"prepare pre-index directory");
+ {
+   ThemeManager legacy(&paths);
+   check(legacy.installedVersion("test_theme")=="1.0.0","legacy directory still discovered");
+   check(legacy.installThemeRcc(updated),"migrate legacy on update");
+ }
+ {
+   ThemeManager reader(&paths);
+   check(reader.installedVersion("test_theme")=="2.0.0","migrated update persists");
+ }
  qInfo()<<"PASS:"<<count<<"theme package assertions";
 }

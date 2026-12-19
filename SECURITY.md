@@ -36,7 +36,7 @@ Authentication redirects are refused, responses are bounded and local RCC files 
 
 ## Network
 
-Catalog/ticket requests use HTTPS, transfer timeouts, bounded responses and redirect policies. Download ticket endpoints must remain on the configured catalog origin. Download artifacts may use HTTPS CDN URLs, but size and SHA-256 integrity are verified before installation.
+Catalog/ticket requests use HTTPS, transfer timeouts, bounded responses and redirect policies. Download ticket endpoints must remain on the configured catalog origin. The catalog or ticket selects the HTTPS origin for each mod or theme download. A CDN must be named directly. Up to five redirects may stay on that host and effective port. Repeated URLs, embedded credentials, local names and private IP literals are rejected. These URL checks do not establish where a DNS name resolves. Package errors omit signed URLs and server response text. Size and SHA-256 checks still apply before installation.
 
 Modern v0.7 external games require a declared network capability for HTTPS runtime access. Installed legacy v0.5/v0.6 RCC games retain their historical HTTPS behavior for backward compatibility. External network access does not grant local filesystem access.
 

@@ -12,6 +12,12 @@ trap 'rm -rf "$WORK"' EXIT
 DESTDIR="$WORK/stage" cmake --install "$BUILD_DIR" --prefix /usr --component Unspecified
 [[ -x "$WORK/stage/usr/bin/LeoMiniGames" ]] || { echo 'Installed binary missing.' >&2; exit 2; }
 case "$FORMAT" in
+  deb|rpm|arch)
+    mkdir -p "$WORK/stage/usr/share/leominigames"
+    touch "$WORK/stage/usr/share/leominigames/format-$FORMAT"
+    ;;
+esac
+case "$FORMAT" in
   deb)
     ARCH="$(dpkg --print-architecture)"
     mkdir -p "$WORK/stage/DEBIAN" "$WORK/debian"
@@ -47,6 +53,7 @@ Six builtin games, downloadable QML games and themes, and Developer Lab.
 mkdir -p %{buildroot}
 cp -a "$WORK/stage/." %{buildroot}/
 %files
+/usr/share/leominigames/format-rpm
 /usr/bin/LeoMiniGames
 /usr/share/applications/xyz.younglion.leominigames.desktop
 /usr/share/metainfo/xyz.younglion.leominigames.metainfo.xml

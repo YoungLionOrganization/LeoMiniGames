@@ -1,5 +1,6 @@
 {
   "Game preparation timed out.": "ゲームの準備がタイムアウトしました。",
+  "CANCEL": "キャンセル",
   "Could not save settings. Check storage and try again.": "設定を保存できませんでした。ストレージを確認して再試行してください。",
   "Settings": "設定",
   "Mods": "Mod",
@@ -47,6 +48,7 @@
   "Check for updates": "更新を確認",
   "Open updater": "アップデーターを開く",
   "Download update": "更新をダウンロード",
+  "Use %1 for updates.": "更新には %1 を使用してください。",
   "Release notes": "リリースノート",
   "Check LeoMiniGames Update Service for application updates.": "LeoMiniGames Update Service でアプリの更新を確認します。",
   "Portable build · updates download through LeoMiniGames Update Service.": "ポータブル版 · 更新は LeoMiniGames Update Service 経由でダウンロードされます。",

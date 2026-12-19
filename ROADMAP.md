@@ -28,12 +28,15 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 1.0 Catalog compatibility and registry — [Architecture L48–L52](ARCHITECTURE.md#L48-L52)
   - [ ] 1.1 Load a supported API 0.7 fixture — [Architecture L54–L58](ARCHITECTURE.md#L54-L58)
   - [ ] 1.2 Reject an incompatible fixture without displacing the installed version — [Architecture L60–L64](ARCHITECTURE.md#L60-L64)
+    - At 379ff14e2b51770baa0d5331289bd39fad7d2d57, a direct GCC build of tests/test_catalog_operations.cpp on Debian 13 x86_64 with Qt 6.8.2 passed 85 assertions. src/core/ModManager.cpp rejected the unsupported_api, unsupported_minimum and unsupported_capability RCC fixtures after download. The previous package and index stayed byte-identical, save schema 1 remained selected and the mounted Main.qml was still readable. Full launcher replay after rejection remains unverified.
   - [ ] 1.3 Preserve rcc-v1 and additive manifests — [Architecture L66–L68](ARCHITECTURE.md#L66-L68)
     - [x] 1.3.1 Document the rcc-v1 compatibility contract — baseline: docs/PLUGIN_FORMAT.md documents the contract — [Architecture L70–L74](ARCHITECTURE.md#L70-L74)
     - [ ] 1.3.2 Verify preserve rcc-v1 and additive manifests against current source — [Architecture L76–L78](ARCHITECTURE.md#L76-L78)
+      - At 1aabd75e0a70deaf0a06ff5d74cec1b13f99f52f, direct GCC builds on Debian 13 x86_64 with Qt 6.8.2 passed tests/test_rcc_compat.cpp for v0.5 canonical and prefixed packages and v0.6 services without API declarations. tests/test_mod_recovery.cpp reproduced missing labels before the fix in src/core/ModManager.cpp. The v0_6_services name and icon now survive sparse refresh, offline restart and index recovery. Explicit catalog labels still take precedence. Catalog operations passed 51 assertions. Cross-platform CI pending.
   - [ ] 1.4 Prevent registry ID collisions — `0e22a008c9ec35d133fbc55172a11f8d5cad08d1` · Debian 13 / Qt 6.8.2 · `src/core/ModManager.cpp`, `tests/test_registry_collision.cpp` · direct g++ build, `/tmp/r35/test /tmp/r35/fixture.rcc` (v0_7_modern) passed pre-download rejection, late conflict, install and removal. GameRegistry syntax checked, full CI pending — [#35](https://github.com/YoungLionOrganization/LeoMiniGames/issues/35) — [Architecture L81–L87](ARCHITECTURE.md#L81-L87)
   - [ ] 1.5 Consume bounded catalog pagination — `667661ca8cfe6dcefee4e97787bce1ceea908521` · Debian 13 / Qt 6.8.2 · src/core/CatalogPages.h · tests/test_catalog_pages.cpp · direct g++ build and /tmp/r33/test passed 101-item mod and theme catalogs, cancellation, overlaps and failed pages. CI pending — [#33](https://github.com/YoungLionOrganization/LeoMiniGames/issues/33) — [Architecture L89–L95](ARCHITECTURE.md#L89-L95)
   - [ ] 1.6 Separate installed and remote metadata — [Architecture L97–L101](ARCHITECTURE.md#L97-L101)
+    - Partial evidence at ce41d4c6a21293241ab5da19b5b46c2580be0a4e on Debian 13 x86_64, Qt 6.8.2 and GCC. A direct build of tests/test_mod_recovery.cpp reproduced a stale installed version on offline restart. src/core/ModManager.cpp now restores the mounted v0_7_modern version, entry and save schema despite a conflicting index and subsequent 0.9.0 catalog row. The update remains visible separately. Catalog operations passed 51 assertions. Installed publisher provenance remains a separate requirement under 2.1 and 2.2.
   - [ ] 1.7 Centralize SemVer and capability negotiation — [Architecture L103–L107](ARCHITECTURE.md#L103-L107)
   - [ ] 1.8 Refresh library without restart — [Architecture L109–L113](ARCHITECTURE.md#L109-L113)
 
@@ -86,9 +89,10 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 5.3 Limit RCC expanded resource bytes — `faa3cd5221e3168f83040e257e7ef5261befb2dc` · Debian 13 / Qt 6.8.2 · src/core/RccPackageInspector.cpp · tests/test_rcc_budget.cpp · direct g++ build, /tmp/budget62 /tmp/qt/usr/lib/qt6/libexec/rcc and /tmp/compat62 /tmp/r35 passed compressed fixture budgets and v0.5–v0.7 compatibility. CI pending — [#62](https://github.com/YoungLionOrganization/LeoMiniGames/issues/62) — [Architecture L322–L328](ARCHITECTURE.md#L322-L328)
   - [ ] 5.4 Fuzz RCC and manifest inspection — [#63](https://github.com/YoungLionOrganization/LeoMiniGames/issues/63) — [Architecture L330–L336](ARCHITECTURE.md#L330-L336)
   - [ ] 5.5 Preserve previous RCC import on validation failure — `b2a8a55aaacb7d19815ab799cafbccae96ec91f6` · Debian 13 / Qt 6.8.2 · `src/core/DeveloperManager.cpp`, `tests/test_developer_import.cpp` · direct g++ build, `/tmp/d29/test /tmp/r35/fixture.rcc` (v0_7_modern), malformed replacement and close veto preserved launch. CI pending — [#64](https://github.com/YoungLionOrganization/LeoMiniGames/issues/64) — [Architecture L338–L344](ARCHITECTURE.md#L338-L344)
-  - [ ] 5.6 Cancel package downloads — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
+  - [ ] 5.6 Cancel package downloads — `eda34d439768e1ea7cbf71b59792ea172997fe15` · Debian 13 / Qt 6.8.2, direct g++ build of tests/test_mod_cancel.cpp and /tmp/r65/test /tmp/r65/fixture.rcc passed ticket, partial and final chunk cancellation, late replies and retry for ModManager. ModCard and ModsPage compiled with qmlcachegen. Device interaction and CI pending — [#65](https://github.com/YoungLionOrganization/LeoMiniGames/issues/65) — [Architecture L346–L352](ARCHITECTURE.md#L346-L352)
   - [ ] 5.7 Bound aggregate download resources — [#66](https://github.com/YoungLionOrganization/LeoMiniGames/issues/66) — [Architecture L354–L360](ARCHITECTURE.md#L354-L360)
   - [ ] 5.8 Constrain package redirects — [#67](https://github.com/YoungLionOrganization/LeoMiniGames/issues/67) — [Architecture L362–L368](ARCHITECTURE.md#L362-L368)
+    - Evidence from `ae175be375b51ba219a26d9928f5076fdf2a5c78` · Debian 13 / Qt 6.8.2, direct g++ build of tests/test_catalog_operations.cpp, with the local test fixture passed 51 assertions including fake CDN redirects, loops and URL redaction in src/core/NetworkSafety.h and both catalogs. Live CDN and DNS resolution unverified.
   - [ ] 5.9 Bind tickets to catalog identity — [Architecture L370–L374](ARCHITECTURE.md#L370-L374)
   - [ ] 5.10 Validate mount namespace and removal — [Architecture L376–L380](ARCHITECTURE.md#L376-L380)
   - [ ] 5.11 Document install/reinstall/remove state machine — [Architecture L382–L386](ARCHITECTURE.md#L382-L386)
@@ -137,7 +141,9 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 8.6 Provide contrast and high-contrast recovery — [#76](https://github.com/YoungLionOrganization/LeoMiniGames/issues/76) — [Architecture L575–L581](ARCHITECTURE.md#L575-L581)
   - [ ] 8.7 Preview theme without global activation — [#77](https://github.com/YoungLionOrganization/LeoMiniGames/issues/77) — [Architecture L583–L589](ARCHITECTURE.md#L583-L589)
   - [ ] 8.8 Recover interrupted theme update — [#28](https://github.com/YoungLionOrganization/LeoMiniGames/issues/28) — [Architecture L591–L597](ARCHITECTURE.md#L591-L597)
+    - Evidence from de9ece06586edbca2377b92bacb9a11e3216780a on Linux x86_64 using Qt 6.8.2 and GCC. tests/test_theme_package.cpp failed on the uncommitted candidate before the fix. All 57 assertions passed with src/core/ThemeManager.cpp, including simulated interrupted copy, failed deletion, stale writer, removal, corrupt index and legacy migration. Windows and power-loss durability remain unverified.
   - [ ] 8.9 Complete semantic token coverage — [Architecture L599–L603](ARCHITECTURE.md#L599-L603)
+    - Partial evidence from 5e7d5f9ca420db3ab795582f61cc4ebd81d332f1 on Linux x86_64. python3 tools/validate_theme_arch.py identified literals in qml/Main.qml and qml/PressableSurface.qml before the fix and passed afterward. Qt 6.8.2 qmlcachegen compiled both. Default gap 12 and 72 focus width/offset pairs of 2 preserved. Visual and alternate palette tests pending.
   - [ ] 8.10 Qualify theme SDK and market UX — [Architecture L605–L609](ARCHITECTURE.md#L605-L609)
 
 ### 9. Input, viewport and accessibility (P1)
@@ -198,21 +204,24 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 14.0 Update service and installer lifecycle — [Architecture L881–L885](ARCHITECTURE.md#L881-L885)
   - [ ] 14.1 Verify signed update metadata freshness — [#83](https://github.com/YoungLionOrganization/LeoMiniGames/issues/83) — [Architecture L887–L893](ARCHITECTURE.md#L887-L893)
   - [ ] 14.2 Provide package-manager-aware Linux updates — [#84](https://github.com/YoungLionOrganization/LeoMiniGames/issues/84) — [Architecture L895–L901](ARCHITECTURE.md#L895-L901)
+    - Evidence (3df34e1, Linux x86_64, Qt 6.8.2): src/core/LinuxPackage.h and tools/package/package_linux_distro.sh identify native package markers and portable or sandbox layouts. Direct GCC build of tests/test_update_navigation.cpp passed 46 assertions including synthetic layouts, ambiguous markers and validated release navigation. python3 tests/test_linux_installer.py passed 11 tests. Actual distro installs and CI pending.
   - [ ] 14.3 Validate update metadata and request ownership — [Architecture L903–L907](ARCHITECTURE.md#L903-L907)
   - [ ] 14.4 Exercise QtIFW maintenance lifecycle — [Architecture L909–L913](ARCHITECTURE.md#L909-L913)
   - [ ] 14.5 Test portable and distro package servicing — [Architecture L915–L919](ARCHITECTURE.md#L915-L919)
-  - [ ] 14.6 Reconcile published release metadata — [Architecture L921–L925](ARCHITECTURE.md#L921-L925)
+  - [x] 14.6 Reconcile published release metadata — `0416816c350494aaae9910c3c83b019bb769dabe` · Debian 13, GitHub releases/latest via gh api, git rev-parse and Python comparison confirmed publication on 2026-11-15, tag e674078 and 39 expected names against release/assets.json. README.md, RELEASES.md and release notes aligned. Metadata only, no binary verification — [Architecture L921–L925](ARCHITECTURE.md#L921-L925)
   - [ ] 14.7 Validate download-to-update journey — [Architecture L927–L931](ARCHITECTURE.md#L927-L931)
 
 ### 15. Cross-platform build and physical QA (P0)
 
 - [ ] 15.0 Cross-platform build and physical QA — [Architecture L933–L937](ARCHITECTURE.md#L933-L937)
+  - Android host dependency evidence from 86b6cad555ced8ca76246d6593f70500d7ee2159. The Microsoft feed returned HTTP 403 in #136 job 152829151504. tools/ci/install_android_openssl_deps.sh scopes APT to Ubuntu sources. On Debian 13, python3 tests/test_ci_scripts.py passed 24 tests including update failure propagation. APT --print-uris selected only the synthetic Ubuntu host. Ubuntu 24.04 runner verification pending.
   - [ ] 15.1 Retain C++20 and Qt 6.8 source floor — [Architecture L939–L941](ARCHITECTURE.md#L939-L941)
     - [x] 15.1.1 Declare C++20 and Qt 6.8 source floor in CMake — baseline: CMakeLists.txt declares C++20 and Qt 6.8 — [Architecture L943–L947](ARCHITECTURE.md#L943-L947)
     - [ ] 15.1.2 Verify retain C++20 and Qt 6.8 source floor against current source — [Architecture L949–L951](ARCHITECTURE.md#L949-L951)
   - [ ] 15.2 Qualify Qt 6.12 and release kit migration — [Architecture L954–L958](ARCHITECTURE.md#L954-L958)
-  - [ ] 15.3 Resolve Android universal Maven 429 — [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) — [Architecture L960–L966](ARCHITECTURE.md#L960-L966)
+  - [ ] 15.3 Resolve Android universal Maven 429 — `f3539a52f823e5a7835e2c2ad89f9de45bd9355d` · Debian 13, `python3 tests/test_ci_scripts.py` passed 26 tests including simulated 429 cooldown, permanent errors and retry exhaustion in tools/ci/android_build_with_retry.sh. Cold/warm universal APK/AAB evidence pending — [#18](https://github.com/YoungLionOrganization/LeoMiniGames/issues/18) — [Architecture L960–L966](ARCHITECTURE.md#L960-L966)
   - [ ] 15.4 Resolve Android catalog HTTPS HTTP 403 — [#17](https://github.com/YoungLionOrganization/LeoMiniGames/issues/17) — [Architecture L968–L974](ARCHITECTURE.md#L968-L974)
+    - DNS handling evidence from 98ec7638707adaf7805d10a4499e41a5c9b9fa92. Android x86_64 job 152824261505 failed before TLS with HostNotFound. On Debian 13, python3 tests/test_ci_scripts.py passed 23 tests including simulated recovery, persistent DNS failure and a certificate failure in tools/ci/android_smoke_test.sh. Live HTTP 403 and device validation remain open.
   - [ ] 15.5 Qualify physical Android ARM and low-memory devices — [Architecture L976–L980](ARCHITECTURE.md#L976-L980)
   - [ ] 15.6 Qualify Linux package matrix — [Architecture L982–L986](ARCHITECTURE.md#L982-L986)
   - [ ] 15.7 Qualify Windows baseline/AVX2/ARM64 — [Architecture L988–L992](ARCHITECTURE.md#L988-L992)
@@ -230,7 +239,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 16.2 Pin release build environment inputs — [#96](https://github.com/YoungLionOrganization/LeoMiniGames/issues/96) — [Architecture L1039–L1045](ARCHITECTURE.md#L1039-L1045)
   - [ ] 16.3 Verify clean native repository clients — [#97](https://github.com/YoungLionOrganization/LeoMiniGames/issues/97) — [Architecture L1047–L1053](ARCHITECTURE.md#L1047-L1053)
   - [ ] 16.4 Generate independent SBOM and provenance — [#98](https://github.com/YoungLionOrganization/LeoMiniGames/issues/98) — [Architecture L1055–L1061](ARCHITECTURE.md#L1055-L1061)
-  - [ ] 16.5 Validate update archive sizes and integrity — [#99](https://github.com/YoungLionOrganization/LeoMiniGames/issues/99) — [Architecture L1063–L1069](ARCHITECTURE.md#L1063-L1069)
+  - [ ] 16.5 Validate update archive sizes and integrity — `6311ddab4f96d7e3433479df486e9852b0661d71` · Debian 13, 7-Zip 25.01, tools/release/validate_update_repositories.py verified 39 archives from updates fa4c8f5 with a locally generated manifest. python3 tests/test_package_validators.py passed 18 tests including wrong size and changed bytes with replaced SHA-1. Exact-build artifact round trip pending — [#99](https://github.com/YoungLionOrganization/LeoMiniGames/issues/99) — [Architecture L1063–L1069](ARCHITECTURE.md#L1063-L1069)
   - [ ] 16.6 Unblock Snap channel publication — [#19](https://github.com/YoungLionOrganization/LeoMiniGames/issues/19) — [Architecture L1071–L1077](ARCHITECTURE.md#L1071-L1077)
   - [ ] 16.7 Unblock OBS source publication — [#20](https://github.com/YoungLionOrganization/LeoMiniGames/issues/20) — [Architecture L1079–L1085](ARCHITECTURE.md#L1079-L1085)
   - [ ] 16.8 Optimize shared package storage — [Architecture L1087–L1091](ARCHITECTURE.md#L1087-L1091)
