@@ -58,6 +58,7 @@
 #include "core/LanguageManager.h"
 #include "core/ModFilterProxyModel.h"
 #include "core/ModManager.h"
+#include "core/PackageDownloadQueue.h"
 #include "core/PluginDiagnostics.h"
 #include "core/PluginManager.h"
 #include "core/SettingsManager.h"
@@ -135,7 +136,8 @@ int main(int argc, char *argv[])
     SettingsManager settings;
     UpdateService updates(&settings);
     ThemeManager theme(&paths);
-    ThemeCatalogManager themeCatalog(&paths, &settings, &theme);
+    auto downloads = std::make_shared<PackageDownloadQueue>();
+    ThemeCatalogManager themeCatalog(&paths, &settings, &theme, nullptr, nullptr, downloads);
     ThemeInstalledModel themeInstalledModel(&theme, &themeCatalog);
     ThemeFilterProxyModel themeExplore;
     themeExplore.setSourceModel(&themeCatalog);
@@ -146,7 +148,7 @@ int main(int argc, char *argv[])
     AudioManager audio(&settings);
     PluginManager plugins(&paths);
     LanguageManager language(&settings);
-    ModManager mods(&paths, &settings);
+    ModManager mods(&paths, &settings, nullptr, nullptr, downloads);
     GameRegistry registry(&plugins, &mods);
     AppController controller(&registry);
     BackNavigation backNavigation;

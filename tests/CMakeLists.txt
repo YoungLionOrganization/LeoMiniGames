@@ -212,6 +212,10 @@ add_dependencies(test_external_session compat_rcc_fixtures)
 add_test(NAME external_engine_session COMMAND test_external_session ${COMPAT_RCC_DIR})
 set_tests_properties(external_engine_session PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_download_budget test_download_budget.cpp)
+target_link_libraries(test_download_budget PRIVATE lmg_core)
+add_test(NAME download_budget COMMAND test_download_budget)
+
 add_executable(test_mod_cancel test_mod_cancel.cpp)
 target_link_libraries(test_mod_cancel PRIVATE lmg_core)
 add_dependencies(test_mod_cancel compat_rcc_fixtures)
