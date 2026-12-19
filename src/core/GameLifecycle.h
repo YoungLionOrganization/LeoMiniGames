@@ -14,6 +14,10 @@ class GameLifecycle final : public QObject
 public:
     explicit GameLifecycle(QObject *parent = nullptr);
     QString gameId() const;
+    // Host-only application transitions.
+    quint64 generation() const { return m_generation; }
+    bool suspendForBackground(GameSave &gameSave);
+    void resumeFromBackground();
     // Host-only checkpoint: never persist an incompletely initialized session.
     bool checkpoint(GameSave &gameSave);
     Q_INVOKABLE void attach(QObject *gameObject, const QString &gameId);

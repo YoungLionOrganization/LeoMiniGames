@@ -51,6 +51,18 @@ void GameLifecycle::resume() {
     if(!active()||!m_paused)return; m_paused=false; const quint64 generation=m_generation;
     if(invoke("resume") && generation==m_generation && active() && !m_paused)emit resumed();
 }
+bool GameLifecycle::suspendForBackground(GameSave &gameSave) {
+    const auto session = m_generation;
+    pause();
+    if (session != m_generation) return true;
+    background();
+    return session != m_generation || checkpoint(gameSave);
+}
+void GameLifecycle::resumeFromBackground() {
+    const auto session = m_generation;
+    foreground();
+    if (session == m_generation) resume();
+}
 void GameLifecycle::background() {
     if(!active())return; const quint64 generation=m_generation;
     if(invoke("background") && generation==m_generation && active())emit backgrounded();

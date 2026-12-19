@@ -143,6 +143,48 @@ int main(int argc,char **argv) {
         check(controller.openExternalSession("shutdown",QUrl("qrc:/mods/shutdown/Main.qml"),"1.0.0"),"open shutdown fixture");
         controller.shutdownGame();check(controller.currentGameId().isEmpty()&&retired==3,"forced shutdown best effort without interactive deadlock");
     }
+    {
+        QTemporaryDir data;
+        check(data.isValid(), "isolated background profile");
+        AppPaths paths(data.path()+"/data", data.path()+"/cache");
+        GameSave store(&paths);
+        GameLifecycle lifecycle;
+        LifecycleProbe first, next;
+        int saves = 0, backgrounds = 0, resumes = 0;
+        next.onSave = [&] { ++saves; store.set("coins", 42); };
+        next.onResume = [&] { ++resumes; };
+        const auto start = [&](LifecycleProbe &game) {
+            store.activate("same_game", "1.0.0", 1);
+            lifecycle.attach(&game, "same_game");
+            lifecycle.load();
+            lifecycle.start();
+        };
+        QObject::connect(&lifecycle, &GameLifecycle::backgrounded, &app, [&] { ++backgrounds; });
+        start(first);
+        first.onPause = [&] { start(next); };
+        check(lifecycle.suspendForBackground(store), "replacement cancels stale suspend");
+        check(backgrounds == 0 && saves == 0 && !store.hasStoredSlot("autosave"),
+              "pause replacement receives no stale background or save");
+        first.onPause = nullptr;
+        start(first);
+        const auto replace = QObject::connect(&lifecycle, &GameLifecycle::backgrounded, &app,
+                                               [&] { start(next); });
+        check(lifecycle.suspendForBackground(store) && saves == 0 && !store.hasStoredSlot("autosave"),
+              "background observer cannot checkpoint replacement");
+        QObject::disconnect(replace);
+        start(first);
+        lifecycle.pause();
+        const auto switchOnReturn = QObject::connect(&lifecycle, &GameLifecycle::foregrounded, &app,
+                                                      [&] { start(next); lifecycle.pause(); });
+        lifecycle.resumeFromBackground();
+        check(resumes == 0, "foreground observer cannot resume a new paused session");
+        QObject::disconnect(switchOnReturn);
+        lifecycle.resumeFromBackground();
+        check(resumes == 1, "current session resumes normally");
+        saves = 0;
+        check(lifecycle.suspendForBackground(store) && saves == 1 && store.load()
+              && store.get("coins").toInt() == 42, "current session checkpoints normally");
+    }
     qInfo()<<checks<<"lifecycle assertions,"<<failures<<"failures";return failures?1:0;
 }
 #include "test_lifecycle_reentrancy.moc"
