@@ -50,6 +50,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 
 - [ ] 3.0 Session recovery and lifecycle — [Architecture L153–L157](ARCHITECTURE.md#L153-L157)
   - [ ] 3.1 Resume built-in session after a cold start — [Architecture L159–L163](ARCHITECTURE.md#L159-L163)
+    - Linux x86_64 at 349dd9b2829eafae902416a40eb438906583cbcb, GCC and Qt 6.8.2 offscreen. Direct build of tests/test_builtin_persistence.cpp (builtin_state_persistence), run as QT_QPA_PLATFORM=offscreen /tmp/test31, passed 112 parent assertions in each of 20 runs. A child process checkpointed all six games through src/core/GameLifecycle.cpp and src/core/GameSave.cpp. After exit, a separate reader compared restored states with pre-save snapshots. An empty reader profile failed comparison as expected. Mobile lifecycle and device restarts remain unverified.
   - [ ] 3.2 Open a damaged save without harming other games — [Architecture L165–L169](ARCHITECTURE.md#L165-L169)
   - [ ] 3.3 Scope SDK ownership to the session generation — [#57](https://github.com/YoungLionOrganization/LeoMiniGames/issues/57) — [Architecture L171–L177](ARCHITECTURE.md#L171-L177)
     - Partial evidence at 42527f3826772571c4a534350726d40645d15f3d on Linux x86_64, GCC, Qt 6.8.2 offscreen with software rendering. src/core/ExternalGameRuntime.cpp binds external services per engine and revokes them on unload. Before the fix, delayed calls closed the next game, modified settings, saves, input, audio, progress, timing, language, display and diagnostics, and requested vibration.
