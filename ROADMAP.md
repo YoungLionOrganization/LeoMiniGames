@@ -67,6 +67,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 3.4 Define session teardown ordering — [Architecture L179–L183](ARCHITECTURE.md#L179-L183)
   - [ ] 3.5 Handle suspend, resume and background — [Architecture L185–L189](ARCHITECTURE.md#L185-L189)
   - [ ] 3.6 Keep lifecycle reentrancy regression fixtures — [Architecture L191–L195](ARCHITECTURE.md#L191-L195)
+    - Partial evidence at e65e053ffbe1c14410776f00904e8c434e8f6dcc · src/core/GameLifecycle.cpp guards the save hook, notification and commit per generation. Four checks failed before the fix, including a partially written autosave. Linux x86_64 GCC with Qt 6.8.2, direct build of tests/test_lifecycle_reentrancy.cpp (/tmp/recursive36/test) passed 54 checks. Rebuilt with the tests/test_builtin_persistence.cpp fixture from ecc2f2a, /tmp/recursive36/cold passed 112 checks. Object deletion and delayed cleanup require separate evidence.
 
 ### 4. Save, settings and durable storage (P0)
 
