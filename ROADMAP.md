@@ -66,7 +66,9 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
     - 83ee534ba3b217c9a907a818458df682769091af integrated #137 (56fb0f5) with the SDK changes. Linux x86_64 GCC and Qt 6.8.2 offscreen passed 898 assertions on three runs of tests/test_external_session.cpp. An HTTPS request to a loopback listener was cancelled exactly once, its callback could not clear settings, and permissions stayed separate across three engines. No TLS handshake or external service was required.
   - [ ] 3.4 Define session teardown ordering — [Architecture L179–L183](ARCHITECTURE.md#L179-L183)
   - [ ] 3.5 Handle suspend, resume and background — [Architecture L185–L189](ARCHITECTURE.md#L185-L189)
-  - [ ] 3.6 Keep lifecycle reentrancy regression fixtures — [Architecture L191–L195](ARCHITECTURE.md#L191-L195)
+  - [x] 3.6 Keep lifecycle reentrancy regression fixtures — [Architecture L191–L195](ARCHITECTURE.md#L191-L195)
+    - Partial evidence at e65e053ffbe1c14410776f00904e8c434e8f6dcc · src/core/GameLifecycle.cpp guards the save hook, notification and commit per generation. Four checks failed before the fix, including a partially written autosave. Linux x86_64 GCC with Qt 6.8.2, direct build of tests/test_lifecycle_reentrancy.cpp (/tmp/recursive36/test) passed 54 checks. Rebuilt with the tests/test_builtin_persistence.cpp fixture from ecc2f2a, /tmp/recursive36/cold passed 112 checks.
+    - d1550a5d82a503e50ab9d54c79bbfca193454591 · Same host and build command, /tmp/recursive36/test passed 59 checks. The save hook schedules deletion of the retired game, installs a replacement and drains the deferred delete. QPointer cleared, the old save emitted no stale request, the replacement committed once and repeated unload did not duplicate notifications.
 
 ### 4. Save, settings and durable storage (P0)
 
