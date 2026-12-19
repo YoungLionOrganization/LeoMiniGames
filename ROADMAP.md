@@ -71,9 +71,10 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 ### 4. Save, settings and durable storage (P0)
 
 - [ ] 4.0 Save, settings and durable storage — [Architecture L197–L201](ARCHITECTURE.md#L197-L201)
-  - [ ] 4.1 Preserve LMGSAVE framing and backup contract — [Architecture L203–L205](ARCHITECTURE.md#L203-L205)
+  - [x] 4.1 Preserve LMGSAVE framing and backup contract — [Architecture L203–L205](ARCHITECTURE.md#L203-L205)
     - [x] 4.1.1 Document LMGSAVE framing and atomic backup behavior — baseline: docs/SAVE_SYSTEM.md describes framing and atomic backup — [Architecture L207–L211](ARCHITECTURE.md#L207-L211)
-    - [ ] 4.1.2 Verify preserve LMGSAVE framing and backup contract against current source — [Architecture L213–L215](ARCHITECTURE.md#L213-L215)
+    - [x] 4.1.2 Verify LMGSAVE framing and backup compatibility — [Architecture L213–L215](ARCHITECTURE.md#L213-L215)
+      - 240f563fbc7fed1661d3379c817389f213305457 · Linux x86_64, GCC and Qt 6.8.2 · Built the v0.7.0 writer (f340c22db5bab6b6a3a99d58b891294adec5d15a) with legacy_fixture, schema 1, coins 17 and level forest. Direct build of tests/test_save_safety.cpp with src/core/GameSave.cpp and AppPaths.cpp (/tmp/test_save) passed 332 assertions. Read the original bytes, decoded current framing and checked SHA-256 independently, then verified exact backup rotation and restoration. Combined with #153 at e45671f, 350 checks passed.
   - [ ] 4.2 Confine portable save slot identity — [#82](https://github.com/YoungLionOrganization/LeoMiniGames/issues/82) — [Architecture L218–L224](ARCHITECTURE.md#L218-L224)
   - [ ] 4.3 Enforce aggregate save quotas — `81ee3e9d230038a8d7f1807de884c1fb3ac8d127` · Debian 13 / Qt 6.8.2 · src/core/GameSave.cpp · tests/test_save_safety.cpp (direct g++ build, /tmp/test_save) passed 285 assertions × 5 including competing writers. Remote CI pending. — [#78](https://github.com/YoungLionOrganization/LeoMiniGames/issues/78) — [Architecture L226–L232](ARCHITECTURE.md#L226-L232)
   - [ ] 4.4 Bound in-memory value complexity — [#79](https://github.com/YoungLionOrganization/LeoMiniGames/issues/79) — [Architecture L234–L240](ARCHITECTURE.md#L234-L240)
