@@ -121,6 +121,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
     - [ ] 7.1.2 Verify keep native ABI separate from QML API against current source — [Architecture L481–L483](ARCHITECTURE.md#L481-L483)
   - [ ] 7.2 Bind verified bytes to loaded library — [#71](https://github.com/YoungLionOrganization/LeoMiniGames/issues/71) — [Architecture L486–L492](ARCHITECTURE.md#L486-L492)
   - [ ] 7.3 Provide safe mode after native startup failure — [#70](https://github.com/YoungLionOrganization/LeoMiniGames/issues/70) — [Architecture L494–L500](ARCHITECTURE.md#L494-L500)
+    - Evidence from 742f934dcccbdf56a1388fabc925d828cf4cd691 on Linux x86_64 with Qt 6.8.2. Direct GCC build of tests/test_native_startup.cpp and tests/native_startup_fixture.cpp reproduced exit 71 on repeat launch before the fix. Afterward, subprocess tests passed for interrupted initialization, safe mode, opt-in retry, failed marker writes and save preservation. See src/core/PluginManager.cpp and docs/TRUSTED_NATIVE.md. Full launcher and cross-platform CI pending.
   - [ ] 7.4 Validate native binary ABI before activation — [#69](https://github.com/YoungLionOrganization/LeoMiniGames/issues/69) — [Architecture L502–L508](ARCHITECTURE.md#L502-L508)
   - [ ] 7.5 Keep native authorization platform-specific — [Architecture L510–L514](ARCHITECTURE.md#L510-L514)
   - [ ] 7.6 Design signed native trust snapshots — [Architecture L516–L520](ARCHITECTURE.md#L516-L520)
