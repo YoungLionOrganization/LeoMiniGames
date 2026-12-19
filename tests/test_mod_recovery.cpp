@@ -49,8 +49,34 @@ int main(int argc, char **argv)
             network.last->complete(bytes);
             if (!mods.isInstalled(game)) qFatal("fixture install failed");
         };
+        const auto checkLegacy = [&] {
+            for (int i = 0; i < mods.count(); ++i) {
+                const auto row = mods.index(i, 0);
+                if (mods.data(row, ModManager::IdRole) != legacy) continue;
+                if (mods.data(row, ModManager::NameRole) != "Legacy v0.6 Services Fixture"
+                    || mods.data(row, ModManager::LocalizedNameRole) != "Legacy v0.6 Services Fixture"
+                    || mods.data(row, ModManager::IconRole) != "V6")
+                    qFatal("missing catalog fields hid legacy manifest metadata");
+                if (mods.installedVersion(legacy) != "0.6.2"
+                    || mods.entryUrl(legacy) != QUrl("qrc:/mods/legacy_v06_services/Main.qml"))
+                    qFatal("legacy package identity changed");
+                return;
+            }
+            qFatal("missing legacy catalog entry");
+        };
         if (args[3] == "seed") {
             install(legacy, "0.6.2", "v0_6_services.rcc");
+            checkLegacy();
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"legacy_v06_services","version":"0.6.2","name":"Catalog","localized_name":"Katalog","icon":"CAT"}]})");
+            const auto row = mods.index(0, 0);
+            if (mods.data(row, ModManager::NameRole) != "Catalog"
+                || mods.data(row, ModManager::LocalizedNameRole) != "Katalog"
+                || mods.data(row, ModManager::IconRole) != "CAT")
+                qFatal("explicit catalog labels replaced by manifest");
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"legacy_v06_services","version":"0.6.2"}]})");
+            checkLegacy();
             install(id, "0.7.0", "v0_7_modern.rcc");
         } else if (args[3] == "republish") {
             install(id, "0.7.0", "republished.rcc");
@@ -59,6 +85,7 @@ int main(int argc, char **argv)
         } else {
             if (!mods.isInstalled(id) || !mods.isInstalled(legacy) || network.requests)
                 qFatal("offline restart lost an installed package");
+            checkLegacy();
             if (args[3] == "recover" && mods.error().isEmpty()) qFatal("missing recovery diagnostic");
             for (int i = 0; i < mods.count(); ++i) {
                 const auto row = mods.index(i, 0);
