@@ -49,6 +49,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 2.2 Prevent mutable catalog labels from elevating installed trust — [Architecture L127–L131](ARCHITECTURE.md#L127-L131)
     - The same fixture at 4e1c2f7db669ddafef7710fab54fda07200073d0 reproduced a verified library badge after a catalog digest change. src/core/GameRegistry.cpp now requires matching installation evidence and a current catalog decision. The Linux Qt 6.8.2 test passed changed digest, version, review, publisher and official label cases while retaining the separate catalog result. Cross-platform CI pending.
   - [ ] 2.3 Verify independent publisher signatures — [#68](https://github.com/YoungLionOrganization/LeoMiniGames/issues/68) — [Architecture L133–L139](ARCHITECTURE.md#L133-L139)
+    - Test-only evidence at 66807c8f771ec8f3d2e3850991048396fbbe701c on Debian 13 x86_64 with OpenSSL 3.5.7. python3 tests/test_publisher_signature.py passed eight synthetic checks for canonical bytes, valid and invalid signatures, digest and size mismatches, metadata changes, unknown publishers, rotation and revocation. docs/PLUGIN_FORMAT.md describes the experiment. Production key policy, runtime verification and migration remain open.
   - [ ] 2.4 Separate compatibility, authenticity, and review — [Architecture L141–L145](ARCHITECTURE.md#L141-L145)
   - [ ] 2.5 Freeze authorization and revocation semantics — [Architecture L147–L151](ARCHITECTURE.md#L147-L151)
 
