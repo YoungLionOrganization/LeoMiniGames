@@ -1,6 +1,9 @@
 #include "core/GameSave.h"
 #include "core/AppPaths.h"
 #include <QCoreApplication>
+#include <QCborMap>
+#include <QCryptographicHash>
+#include <QtEndian>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -374,6 +377,45 @@ int main(int argc, char **argv) {
     second.join();
     limited.activate("parallel", "1", 1);
     check(created == 1 && limited.listSlots().size() == 1, "concurrent writers share quota");
+    {
+        // Written by GameSave at v0.7.0 (f340c22), independent of today's encoder.
+        const auto legacy = QByteArray::fromHex(
+            "4c4d47534156450000000085a66d666f726d617456657273696f6e016667616d6549646e6c656761"
+            "63795f666978747572656b67616d6556657273696f6e65302e372e306d736368656d615665727369"
+            "6f6e016974696d657374616d701b000001a28eff86db68636865636b73756d582085e745b0160146"
+            "ed519cb42d4c414cfc2c6fd6faafebe5a76aa0350838cc0205a265636f696e7311656c6576656c66"
+            "666f72657374");
+        GameSave current(&paths);
+        current.activate("legacy_fixture", "1.0.0", 1);
+        const QString root = paths.saves() + "/legacy_fixture";
+        check(QDir().mkpath(root), "legacy fixture directory");
+        const QString path = root + "/autosave.lmgsave";
+        QFile fixture(path);
+        check(fixture.open(QIODevice::WriteOnly) && fixture.write(legacy) == legacy.size(),
+              "stage v0.7.0 checkpoint");
+        fixture.close();
+        check(current.load() && current.get("coins").toInt() == 17
+              && current.get("level").toString() == "forest", "load original v0.7.0 state");
+        current.set("coins", 18);
+        check(current.save() && bytes(path + ".bak") == legacy, "rotation retains exact old bytes");
+        const auto encoded = bytes(path);
+        check(encoded.size() > 12 && encoded.startsWith(QByteArray("LMGSAVE\0", 8)), "LMGSAVE magic");
+        const auto size = qFromBigEndian<quint32>(encoded.constData() + 8);
+        check(size > 0 && size <= 1024 * 1024 && 12 + size < encoded.size(), "bounded big-endian header");
+        const auto header = QCborValue::fromCbor(encoded.mid(12, size)).toMap();
+        const auto payload = encoded.mid(12 + size);
+        check(header.value(QStringLiteral("formatVersion")).toInteger() == 1
+              && header.value(QStringLiteral("schemaVersion")).toInteger() == 1
+              && header.value(QStringLiteral("gameId")).toString() == "legacy_fixture"
+              && header.value(QStringLiteral("gameVersion")).toString() == "1.0.0"
+              && header.value(QStringLiteral("timestamp")).isInteger(), "v1 header metadata");
+        check(header.value(QStringLiteral("checksum")).toByteArray()
+              == QCryptographicHash::hash(payload, QCryptographicHash::Sha256), "digest covers CBOR payload");
+        check(QCborValue::fromCbor(payload).toMap().value(QStringLiteral("coins")).toInteger() == 18,
+              "updated CBOR map follows header");
+        check(current.restoreBackup("autosave") && current.get("coins").toInt() == 17
+              && bytes(path) == legacy && bytes(path + ".bak") == legacy, "restore exact original frame");
+    }
     qInfo()<<"PASS:"<<count<<"save assertions";
 }
 #include "test_save_safety.moc"
