@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "FakeNetwork.h"
+#include "core/LinuxPackage.h"
+#include <QFile>
+#include <QDir>
 #include "core/SettingsManager.h"
 #include "core/UpdateService.h"
 #include <QGuiApplication>
@@ -24,6 +27,40 @@ int main(int argc,char **argv) {
     QTemporaryDir temporary;SettingsManager settings(temporary.filePath("settings.ini"));
     settings.setValue("updates/channel","stable");FakeNetwork network;UpdateService updates(&settings,nullptr,&network);
     int checks=0,failures=0;const auto check=[&](bool ok,const char *name){++checks;if(!ok){++failures;qCritical()<<"FAIL:"<<name;}};
+    check(updates.property("linuxPackage").isValid(), "host exposes Linux package guidance");
+    QProcessEnvironment env;
+    const auto root = temporary.path();
+    const auto suffix = QStringLiteral("/usr/bin/LeoMiniGames");
+    const auto detect = [&] { return LinuxPackage::detect(root + suffix, env, root); };
+    const auto marker = [&](const QString &path) {
+        QFile file(root + path);
+        check(QDir().mkpath(QFileInfo(file).path()) && file.open(QIODevice::WriteOnly), "create package fixture");
+    };
+    check(detect().isEmpty(), "unknown native install");
+    marker("/usr/share/leominigames/format-deb");
+    check(detect() == ".deb", "deb marker");
+    marker("/usr/share/leominigames/format-rpm");
+    check(detect().isEmpty(), "ambiguous package markers");
+    QFile::remove(root + "/usr/share/leominigames/format-deb");
+    check(detect() == ".rpm", "rpm marker");
+    QFile::remove(root + "/usr/share/leominigames/format-rpm");
+    marker("/usr/share/leominigames/format-arch");
+    check(detect() == "pacman (.pkg.tar.zst)", "arch marker");
+    env.insert("FLATPAK_ID", "xyz.younglion.leominigames");
+    check(LinuxPackage::detect("/app/bin/LeoMiniGames", env) == "Flatpak", "flatpak app");
+    env.insert("SNAP", "/snap/leominigames/42");
+    env.insert("SNAP_NAME", "leominigames");
+    check(LinuxPackage::detect("/snap/leominigames/42" + suffix, env) == "Snap", "snap revision");
+    check(LinuxPackage::detect(root + suffix, env).isEmpty(), "inherited environment ignored");
+    marker("/AppRun");
+    marker("/usr/share/applications/leominigames.desktop");
+    check(LinuxPackage::detect(root + suffix, env) == "AppDir (.tar.gz)", "portable");
+    env.insert("APPDIR", root);
+    env.insert("APPIMAGE", "/tmp/game.AppImage");
+    check(LinuxPackage::detect(root + suffix, env) == "AppImage", "mounted AppImage");
+    env.clear();
+    marker("/uninstall.sh");
+    check(LinuxPackage::detect(root + suffix, env) == "Setup.run", "user installer");
     UrlRecorder recorder;QDesktopServices::setUrlHandler("https",&recorder,"record");
     const QUrl page("https://leominigames.younglion.xyz/updates/releases/v0.7.4");
     const QUrl download("https://leominigames.younglion.xyz/api/v1/updates/v1/releases/v0.7.4/assets/recommended-package.AppImage");

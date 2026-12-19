@@ -198,6 +198,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 - [ ] 14.0 Update service and installer lifecycle — [Architecture L881–L885](ARCHITECTURE.md#L881-L885)
   - [ ] 14.1 Verify signed update metadata freshness — [#83](https://github.com/YoungLionOrganization/LeoMiniGames/issues/83) — [Architecture L887–L893](ARCHITECTURE.md#L887-L893)
   - [ ] 14.2 Provide package-manager-aware Linux updates — [#84](https://github.com/YoungLionOrganization/LeoMiniGames/issues/84) — [Architecture L895–L901](ARCHITECTURE.md#L895-L901)
+    - Evidence (3df34e1, Linux x86_64, Qt 6.8.2): src/core/LinuxPackage.h and tools/package/package_linux_distro.sh identify native package markers and portable or sandbox layouts. Direct GCC build of tests/test_update_navigation.cpp passed 46 assertions including synthetic layouts, ambiguous markers and validated release navigation. python3 tests/test_linux_installer.py passed 11 tests. Actual distro installs and CI pending.
   - [ ] 14.3 Validate update metadata and request ownership — [Architecture L903–L907](ARCHITECTURE.md#L903-L907)
   - [ ] 14.4 Exercise QtIFW maintenance lifecycle — [Architecture L909–L913](ARCHITECTURE.md#L909-L913)
   - [ ] 14.5 Test portable and distro package servicing — [Architecture L915–L919](ARCHITECTURE.md#L915-L919)
