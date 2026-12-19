@@ -200,7 +200,7 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
             return entry.installed ? tr("Game ID in use. Remove this mod from Installed.")
                                    : tr("Game ID reserved by a built-in or native game.");
         return entry.operationError;
-    case MinAppVersionRole: return entry.minAppVersion;
+    case MinAppVersionRole: return entry.minAppVersion.toString();
     case TagsRole: return entry.tags;
     case PublisherStatusRole: return entry.publisherStatus;
     case PublisherVerifiedRole: return entry.publisherVerified;
@@ -291,18 +291,6 @@ bool ModManager::safeEntryPath(const QString &path)
     if (path.isEmpty() || path.startsWith(QLatin1Char('/')) || path.contains(QStringLiteral("..")))
         return false;
     return !QDir::cleanPath(path).startsWith(QStringLiteral("../"));
-}
-
-bool ModManager::versionAtLeast(const QString &current, const QString &minimum)
-{
-    if (minimum.trimmed().isEmpty())
-        return true;
-
-    const QVersionNumber currentVersion = QVersionNumber::fromString(current);
-    const QVersionNumber minimumVersion = QVersionNumber::fromString(minimum);
-    if (currentVersion.isNull() || minimumVersion.isNull())
-        return true;
-    return QVersionNumber::compare(currentVersion, minimumVersion) >= 0;
 }
 
 void ModManager::updateRow(int row, const QList<int> &roles)
@@ -443,7 +431,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("rcc-v1"));
             entry.entryPath = object.value(QStringLiteral("entry")).toString(QStringLiteral("Main.qml"));
-            entry.minAppVersion = object.value(QStringLiteral("min_app_version")).toString();
+            entry.minAppVersion = object.value(QStringLiteral("min_app_version"));
             entry.downloadEndpoint = object.value(QStringLiteral("download_endpoint")).toString();
             entry.downloadUrl = object.value(QStringLiteral("download_url")).toString();
             entry.updatedAt = object.value(QStringLiteral("updated_at")).toString();
@@ -589,9 +577,13 @@ void ModManager::install(const QString &id)
         failEntry(row, QStringLiteral("Unsafe mod entry path."));
         return;
     }
-    if (!versionAtLeast(QCoreApplication::applicationVersion(), entry.minAppVersion)) {
+    if (!PackageCompatibility::meetsAppMinimum(entry.minAppVersion)) {
+        if (entry.minAppVersion.toString().trimmed().isEmpty()) {
+            failEntry(row, tr("Catalog contains an invalid entry."));
+            return;
+        }
         failEntry(row, QStringLiteral("This mod requires LeoMiniGames %1 or newer.")
-                        .arg(entry.minAppVersion));
+                        .arg(entry.minAppVersion.toString()));
         return;
     }
     if (entry.sizeBytes <= 0 || entry.sizeBytes > kMaxModBytes) {

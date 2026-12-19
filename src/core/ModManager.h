@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QJsonValue>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -76,7 +77,8 @@ private:
         QString id, name, localizedName, description, author, version, category, icon, iconUrl, sha256;
         QString packageFormat = QStringLiteral("rcc-v1");
         QString entryPath = QStringLiteral("Main.qml");
-        QString minAppVersion, downloadEndpoint, downloadUrl, updatedAt;
+        QString downloadEndpoint, downloadUrl, updatedAt;
+        QJsonValue minAppVersion = QJsonValue::Undefined;
         qint64 sizeBytes = 0, downloads = 0;
         bool inCatalog = false;
 
@@ -111,7 +113,7 @@ private:
     void registerInstalled(Entry &entry); void applyManifestMetadata(Entry &entry);
     void updateRow(int row, const QList<int> &roles = QList<int>{}); void failEntry(int row, const QString &message);
     void requestDownloadTicket(int row); void startPackageDownload(int row, const QUrl &url, const QString &expectedSha, qint64 expectedSize);
-    static bool validId(const QString &id); static bool safeEntryPath(const QString &path); static bool versionAtLeast(const QString &current, const QString &minimum);
+    static bool validId(const QString &id); static bool safeEntryPath(const QString &path);
 
     AppPaths *m_paths = nullptr; SettingsManager *m_settings = nullptr; std::unique_ptr<Impl> m_impl;
     QSet<QString> m_reservedGameIds;

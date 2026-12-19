@@ -38,6 +38,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 1.6 Separate installed and remote metadata — [Architecture L97–L101](ARCHITECTURE.md#L97-L101)
     - Partial evidence at ce41d4c6a21293241ab5da19b5b46c2580be0a4e on Debian 13 x86_64, Qt 6.8.2 and GCC. A direct build of tests/test_mod_recovery.cpp reproduced a stale installed version on offline restart. src/core/ModManager.cpp now restores the mounted v0_7_modern version, entry and save schema despite a conflicting index and subsequent 0.9.0 catalog row. The update remains visible separately. Catalog operations passed 51 assertions. Installed publisher provenance remains a separate requirement under 2.1 and 2.2.
   - [ ] 1.7 Centralize SemVer and capability negotiation — [Architecture L103–L107](ARCHITECTURE.md#L103-L107)
+    - At 481ada74f0a8374c639a04665bfbd510f114842f on Debian 13 x86_64 with GCC and Qt 6.8.2, tests/test_catalog_operations.cpp first reproduced a download with an invalid minimum. Direct builds passed 73 catalog/update and 61 theme package assertions after sharing src/core/PackageCompatibility.h and src/core/SemVer.h across both catalogs. Missing optional minima remain accepted. Malformed minima fail before download, and prerelease and build metadata ordering is covered in tests/test_theme_package.cpp. Platform CI pending.
   - [ ] 1.8 Refresh library without restart — [Architecture L109–L113](ARCHITECTURE.md#L109-L113)
 
 ### 2. Installed trust and provenance (P0)

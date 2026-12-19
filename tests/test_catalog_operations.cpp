@@ -131,6 +131,33 @@ int main(int argc,char **argv) {
        == QNetworkRequest::UserVerifiedRedirectPolicy, "theme uses package redirect policy");
  themeReply->redirected(QUrl("https://other.example.invalid/theme"));
  check(themeReply->aborted, "theme redirect rejected");
+ const auto checkMinimum = [&](auto &catalog, FakeNetwork &transport) {
+     const auto attempt = [&](const QJsonValue &minimum, bool allowed) {
+         QJsonObject item = theme;
+         item.insert("min_app_version", minimum);
+         catalog.refresh();
+         transport.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{item}}}).toJson());
+         const int before = transport.requests;
+         catalog.install("test_theme");
+         check(transport.requests == before + int(allowed), "catalog minimum enforced before download");
+         if (allowed) transport.last->fail("fixture complete");
+     };
+     attempt("0.7.3suffix", false);
+     attempt("bad", false);
+     attempt("0.7", false);
+     attempt(7, false);
+     attempt("", false);
+     attempt("0.7.4", false);
+     attempt(QJsonValue::Undefined, true);
+     attempt("0.7.3+build.1", true);
+     app.setApplicationVersion("0.7.3-rc.2");
+     attempt("0.7.3", false);
+     attempt("0.7.3-rc.10", false);
+     attempt("0.7.3-rc.1", true);
+     app.setApplicationVersion("0.7.3");
+ };
+ checkMinimum(mods, network);
+ checkMinimum(themes, themesNetwork);
  FakeNetwork updateNetwork;UpdateService updates(&settings,nullptr,&updateNetwork);updates.checkForUpdates();auto *old=updateNetwork.last;
  updates.setChannel("preview");updates.checkForUpdates();auto *newReply=updateNetwork.last;old->lateComplete("{}");check(updates.checking()&&newReply!=old,"stale update cannot consume new request");
  newReply->complete(R"({"ok":true,"data":{"schema":1,"provider_contract":"leominigames-update-v1","release":{"version":"0.7.4-rc.1","page_url":"https://leominigames.younglion.xyz/updates/release"}}})");check(updates.updateAvailable(),"preview accepts valid prerelease");
