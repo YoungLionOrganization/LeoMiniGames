@@ -78,6 +78,20 @@ int main(int argc, char **argv)
             network.last->complete(R"({"data":[{"id":"legacy_v06_services","version":"0.6.2"}]})");
             checkLegacy();
             install(id, "0.7.0", "v0_7_modern.rcc");
+        } else if (args[3] == "version-drift") {
+            const auto checkIdentity = [&] {
+                if (!mods.isInstalled(id) || mods.installedVersion(id) != "0.7.0"
+                    || mods.entryUrl(id) != QUrl("qrc:/mods/modern_v07_fixture/Main.qml")
+                    || mods.saveVersionFor(id) != 1)
+                    qFatal("installed identity disagrees with mounted RCC");
+            };
+            if (network.requests) qFatal("offline identity requires a network request");
+            checkIdentity();
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"modern_v07_fixture","version":"0.9.0","entry":"Other.qml","save_version":7}]})");
+            checkIdentity();
+            if (mods.data(mods.index(0, 0), ModManager::VersionRole) != "0.9.0")
+                qFatal("catalog update version was lost");
         } else if (args[3] == "republish") {
             install(id, "0.7.0", "republished.rcc");
         } else if (args[3] == "tampered") {
@@ -104,6 +118,19 @@ int main(int argc, char **argv)
     };
     restart("seed");
     const QString index = temp.filePath("mods/installed.json");
+    const auto originalIndex = readFile(index);
+    auto stale = QJsonDocument::fromJson(originalIndex).array();
+    for (int i = 0; i < stale.size(); ++i) {
+        auto row = stale.at(i).toObject();
+        if (row["id"].toString() != id) continue;
+        row["installed_version"] = "0.9.0";
+        row["entry"] = "Other.qml";
+        row["save_version"] = 7;
+        stale.replace(i, row);
+    }
+    writeFile(index, QJsonDocument(stale).toJson());
+    restart("version-drift");
+    writeFile(index, originalIndex);
     if (!QFile::remove(index)) qFatal("cannot remove fixture index");
     restart("recover");
     restart("normal");
