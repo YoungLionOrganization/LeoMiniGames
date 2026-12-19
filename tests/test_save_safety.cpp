@@ -164,6 +164,37 @@ int main(int argc, char **argv) {
     recoveryWriter.set("coins", 8); check(recoveryWriter.save(), "recovery primary seed");
     const QString recoveryPath = paths.saves()+"/recovery_game/autosave.lmgsave";
     const QByteArray recoveryPrimary = bytes(recoveryPath), recoveryBackup = bytes(recoveryPath+".bak");
+    {
+        GameSave chain(&paths);
+        chain.activate("recovery_game", "3.0.0", 3);
+        chain.setEngine(&engine);
+        chain.set("memory", "keep");
+        check(chain.registerMigration(1, 2, engine.evaluate(
+            "(function(s){s.coins += 10; return s;})")), "register first migration");
+        const auto checkRejectedChain = [&] {
+            for (bool backup : {false, true}) {
+                check(!(backup ? chain.restoreBackup("autosave") : chain.load()),
+                      "unfinished chain rejected");
+                check(!chain.forceSave() && !chain.contains("coins") && chain.get("memory") == "keep",
+                      "failed chain neither adopts nor commits intermediate data");
+                check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+                      "both original schema files survive failed chain");
+            }
+        };
+        checkRejectedChain(); // Missing second step.
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){throw new Error('step two failed');})")), "register throwing second step");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){return [s];})")), "register invalid second snapshot");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){s.coins *= 2; return s;})")), "register valid second step");
+        check(chain.load() && chain.loadedSchemaVersion() == 3 && chain.get("coins").toInt() == 36,
+              "retry starts from original primary and applies each step in order");
+        check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+              "loading a complete chain does not relabel the stored files");
+    }
     GameSave migratingRecovery(&paths); migratingRecovery.activate("recovery_game", "2.0.0", 2);
     migratingRecovery.setEngine(&engine); migratingRecovery.set("memory", "keep");
     check(!migratingRecovery.restoreBackup("autosave"), "backup with missing migration rejected");
