@@ -45,7 +45,9 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 
 - [ ] 2.0 Installed trust and provenance — [Architecture L115–L119](ARCHITECTURE.md#L115-L119)
   - [ ] 2.1 Reopen trusted installation and compare saved provenance — [Architecture L121–L125](ARCHITECTURE.md#L121-L125)
+    - At 4e1c2f7db669ddafef7710fab54fda07200073d0 on Debian 13 x86_64 with GCC and Qt 6.8.2, a direct build of tests/test_installed_publisher.cpp installed v0_7_modern with a simulated catalog and reopened it in a fresh process. src/core/ModManager.cpp retained the package ID, digest, version, publisher, review and level. Offline startup and legacy indexes without evidence did not grant a badge. This records catalog claims only. Signatures and live provider checks remain open.
   - [ ] 2.2 Prevent mutable catalog labels from elevating installed trust — [Architecture L127–L131](ARCHITECTURE.md#L127-L131)
+    - The same fixture at 4e1c2f7db669ddafef7710fab54fda07200073d0 reproduced a verified library badge after a catalog digest change. src/core/GameRegistry.cpp now requires matching installation evidence and a current catalog decision. The Linux Qt 6.8.2 test passed changed digest, version, review, publisher and official label cases while retaining the separate catalog result. Cross-platform CI pending.
   - [ ] 2.3 Verify independent publisher signatures — [#68](https://github.com/YoungLionOrganization/LeoMiniGames/issues/68) — [Architecture L133–L139](ARCHITECTURE.md#L133-L139)
   - [ ] 2.4 Separate compatibility, authenticity, and review — [Architecture L141–L145](ARCHITECTURE.md#L141-L145)
   - [ ] 2.5 Freeze authorization and revocation semantics — [Architecture L147–L151](ARCHITECTURE.md#L147-L151)

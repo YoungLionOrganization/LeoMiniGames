@@ -49,6 +49,14 @@ public:
     bool loading() const; QString error() const; QString apiBaseUrl() const; int count() const;
     bool tlsAvailable() const; QString tlsBackend() const;
 
+    struct InstalledPublisher {
+        QString name;
+        QString status = QStringLiteral("Local/Sideloaded");
+        bool verified = false;
+        int level = 1;
+    };
+    InstalledPublisher installedPublisher(int row) const;
+
     void setReservedGameIds(const QSet<QString> &ids);
     void setActiveGameId(const QString &id) { m_activeGameId = id; }
     Q_INVOKABLE void refresh();
@@ -98,6 +106,8 @@ private:
         QStringList locales;
         QVariantMap settingsSchema;
 
+        QString catalogPublisherId;
+        QJsonObject installedProvenance;
         QJsonObject installedManifest;
         bool installed = false;
         QString installedVersion, installedFile, installedSha256, installedEntry, installedMountRoot;
@@ -106,6 +116,7 @@ private:
         QString operationError;
     };
 
+    static QJsonObject catalogEvidence(const Entry &entry);
     struct Impl;
     int indexOf(const QString &id) const;
     void setError(const QString &message); void setLoading(bool loading); void loadInstalled(); bool saveInstalled();

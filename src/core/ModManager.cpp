@@ -421,6 +421,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
             entry.description = object.value(QStringLiteral("description")).toString();
             const bool authoritativeCatalog = isOfficialCatalogOrigin(catalogOrigin);
             const QJsonObject publisherObject = object.value(QStringLiteral("publisher")).toObject();
+            entry.catalogPublisherId = publisherObject.value(QStringLiteral("id")).toString();
             entry.author = !publisherObject.isEmpty()
                 ? publisherObject.value(QStringLiteral("display_name")).toString(object.value(QStringLiteral("author")).toString(QStringLiteral("Unknown")))
                 : object.value(QStringLiteral("publisher")).toString(object.value(QStringLiteral("author")).toString(QStringLiteral("Unknown")));
@@ -487,6 +488,7 @@ void ModManager::requestCatalogPage(const QString &catalogOrigin, const QUrl &ba
                 entry.installedEntry = local.installedEntry;
                 entry.installedMountRoot = local.installedMountRoot;
                 entry.settingsSchema = local.settingsSchema;
+                entry.installedProvenance = local.installedProvenance;
                 entry.installedManifest = local.installedManifest;
                 applyManifestPresentation(entry);
                 if (entry.license.isEmpty()) entry.license = local.license;
@@ -884,6 +886,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         entry.installedVersion = entry.version;
         entry.installedFile = job->finalPath;
         entry.installedSha256 = actualSha;
+        entry.installedProvenance = catalogEvidence(entry);
         entry.installedEntry = entry.entryPath;
         entry.state = QStringLiteral("installed");
         entry.operationError.clear();
@@ -936,6 +939,7 @@ void ModManager::uninstall(const QString &id)
     entry.installedVersion.clear();
     entry.installedFile.clear();
     entry.installedSha256.clear();
+    entry.installedProvenance = QJsonObject{};
     entry.installedEntry.clear();
     entry.installedMountRoot.clear();
     entry.state = QStringLiteral("idle");
@@ -957,6 +961,34 @@ bool ModManager::isInstalled(const QString &id) const
 {
     const int row = indexOf(id);
     return row >= 0 && m_entries.at(row).installed;
+}
+
+QJsonObject ModManager::catalogEvidence(const Entry &entry)
+{
+    return {{"id", entry.id}, {"version", entry.version}, {"sha256", entry.sha256},
+            {"publisher_id", entry.catalogPublisherId}, {"publisher_name", entry.author},
+            {"verification", entry.publisherVerification}, {"reviewed", entry.reviewed},
+            {"level", entry.pluginLevel}};
+}
+
+ModManager::InstalledPublisher ModManager::installedPublisher(int row) const
+{
+    InstalledPublisher result;
+    if (row < 0 || row >= m_entries.size() || !m_entries[row].installed) return result;
+    const Entry &entry = m_entries[row];
+    const auto &saved = entry.installedProvenance;
+    result.name = saved.value("publisher_name").toString(entry.installedManifest.value("author").toString());
+    // Cached metadata describes the install. Only a matching current catalog
+    // decision may display a badge, and RCCs never inherit native authority.
+    if (entry.inCatalog && entry.publisherVerified && !entry.installedSha256.isEmpty()
+        && entry.installedSha256 == entry.sha256 && entry.installedVersion == entry.version
+        && saved == catalogEvidence(entry)) {
+        result.verified = true;
+        result.status = entry.publisherVerification == QStringLiteral("official")
+            ? QStringLiteral("Official Publisher") : QStringLiteral("Verified Publisher");
+        result.level = qBound(1, entry.pluginLevel, 2);
+    }
+    return result;
 }
 
 QString ModManager::installedVersion(const QString &id) const
@@ -1229,6 +1261,12 @@ void ModManager::loadInstalled()
         }
         entry.installedFile = installedPath;
         registerInstalled(entry);
+        const auto saved = object.value("installed_provenance").toObject();
+        if (entry.installed && !entry.installedSha256.isEmpty()
+            && saved.value("id").toString() == entry.id
+            && saved.value("sha256").toString() == entry.installedSha256
+            && saved.value("version").toString() == entry.installedVersion)
+            entry.installedProvenance = saved;
         m_entries.append(entry);
     }
     endResetModel();
@@ -1288,6 +1326,8 @@ bool ModManager::saveInstalled()
         object.insert(QStringLiteral("in_catalog"), entry.inCatalog);
         object.insert(QStringLiteral("catalog_version"), entry.version);
         object.insert(QStringLiteral("installed_version"), entry.installedVersion);
+        if (!entry.installedProvenance.isEmpty())
+            object.insert(QStringLiteral("installed_provenance"), entry.installedProvenance);
         object.insert(QStringLiteral("file"), entry.installedFile);
         if (!entry.installedSha256.isEmpty())
             object.insert(QStringLiteral("installed_sha256"), entry.installedSha256);
