@@ -1,10 +1,12 @@
 {
+  "CANCEL": "CANCEL",
   "Could not save settings. Check storage and try again.": "Could not save settings. Check storage and try again.",
   "Could not remove save slot.": "Could not remove save slot.",
   "Save deletion failed; recovery files remain in %1.": "Save deletion failed; recovery files remain in %1.",
   "Save slot removed; temporary files could not be deleted.": "Save slot removed; temporary files could not be deleted.",
   "Catalog contains an invalid entry.": "Catalog contains an invalid entry.",
   "Theme catalog contains an invalid entry.": "Theme catalog contains an invalid entry.",
+  "Use %1 for updates.": "Use %1 for updates.",
   "language": "English",
   "app_name": "LeoMiniGames",
   "coming_soon": true,

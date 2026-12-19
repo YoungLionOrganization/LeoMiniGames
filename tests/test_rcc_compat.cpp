@@ -7,6 +7,13 @@
 static bool positive(const QString &path,const QString &id,bool legacy){
     const auto i=RccPackageInspector::inspect(path);
     if(!i.valid||i.packageId!=id||i.legacyLayout!=legacy){std::cerr<<i.error.toStdString()<<"\n";return false;}
+    if (id.startsWith("legacy_")) {
+        if (i.manifest.contains("api_version") || i.manifest.contains("min_api_version")
+            || i.manifest.value("package_format").toString() != "rcc-v1"
+            || i.manifest.value("name").toString().isEmpty()
+            || i.manifest.value("version").toString().isEmpty()
+            || i.entryPath != "Main.qml") return false;
+    }
     if(!RccPackageInspector::mount(path,i)) return false;
     const bool entry=QFileInfo::exists(QStringLiteral(":/mods/%1/%2").arg(id,i.entryPath));
     RccPackageInspector::unmount(path,i); return entry;

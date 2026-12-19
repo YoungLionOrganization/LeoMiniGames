@@ -1,4 +1,5 @@
 {
+  "CANCEL": "CANCELAR",
   "Could not save settings. Check storage and try again.": "Não foi possível guardar as definições. Verifique o armazenamento e tente novamente.",
   "Settings": "Definições",
   "Mods": "Mods",
@@ -46,6 +47,7 @@
   "Check for updates": "Verificar atualizações",
   "Open updater": "Abrir atualizador",
   "Download update": "Transferir atualização",
+  "Use %1 for updates.": "Use %1 para atualizações.",
   "Release notes": "Notas da versão",
   "Check LeoMiniGames Update Service for application updates.": "Verificar atualizações pelo Serviço de Atualização do LeoMiniGames.",
   "Portable build · updates download through LeoMiniGames Update Service.": "Versão portátil · as atualizações são baixadas pelo Serviço de Atualização do LeoMiniGames.",

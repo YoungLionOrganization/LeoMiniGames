@@ -1,4 +1,5 @@
 {
+  "CANCEL": "İPTAL",
   "Could not save settings. Check storage and try again.": "Ayarlar kaydedilemedi. Depolama alanını kontrol edip tekrar deneyin.",
   "Could not remove save slot.": "Kayıt yuvası silinemedi.",
   "Save deletion failed; recovery files remain in %1.": "Kayıt silinemedi; kurtarma dosyaları %1 konumunda korunuyor.",
@@ -154,6 +155,7 @@
   "Check for updates": "Güncellemeleri kontrol et",
   "Open updater": "Güncelleyiciyi aç",
   "Download update": "Güncellemeyi indir",
+  "Use %1 for updates.": "Güncelleme için %1 kullanın.",
   "Release notes": "Sürüm notları",
   "Check LeoMiniGames Update Service for application updates.": "Uygulama güncellemeleri için LeoMiniGames Güncelleme Hizmeti’ni kontrol et.",
   "Portable build · updates download through LeoMiniGames Update Service.": "Taşınabilir sürüm · güncellemeler LeoMiniGames Güncelleme Hizmeti üzerinden indirilir.",

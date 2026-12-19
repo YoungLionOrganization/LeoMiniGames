@@ -1,10 +1,12 @@
 {
+  "CANCEL": "रद्द करें",
   "Could not save settings. Check storage and try again.": "सेटिंग्स सहेजी नहीं जा सकीं। स्टोरेज जाँचें और फिर कोशिश करें।",
   "Settings": "सेटिंग्स",
   "Mods": "मॉड",
   "Language": "भाषा",
   "Audio": "ऑडियो",
   "Sound effects": "ध्वनि प्रभाव",
+  "Use %1 for updates.": "अपडेट के लिए %1 का उपयोग करें।",
   "Volume": "आवाज़",
   "Visuals": "दृश्य",
   "Animations": "एनिमेशन",

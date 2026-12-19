@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ThemeCatalogManager.h"
 #include "NetworkSafety.h"
+#include "PackageCompatibility.h"
 #include "CatalogPages.h"
 #include <QScopeGuard>
 #include <QTimer>
@@ -24,7 +25,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
-#include <QVersionNumber>
 #include <QtGlobal>
 
 #include <memory>
@@ -144,7 +144,7 @@ QVariant ThemeCatalogManager::data(const QModelIndex &index, int role) const
     case SizeRole: return entry.sizeBytes;
     case DownloadsRole: return entry.downloads;
     case UpdatedAtRole: return entry.updatedAt;
-    case MinAppVersionRole: return entry.minAppVersion;
+    case MinAppVersionRole: return entry.minAppVersion.toString();
     case PackageFormatRole: return entry.packageFormat;
     case ThemeApiVersionRole: return entry.themeApiVersion;
     case InstalledRole: return installed;
@@ -242,24 +242,11 @@ bool ThemeCatalogManager::validId(const QString &id)
     return pattern.match(id).hasMatch();
 }
 
-bool ThemeCatalogManager::versionAtLeast(const QString &current, const QString &minimum)
-{
-    if (minimum.trimmed().isEmpty())
-        return true;
-    const QVersionNumber currentVersion = QVersionNumber::fromString(current);
-    const QVersionNumber minimumVersion = QVersionNumber::fromString(minimum);
-    if (currentVersion.isNull() || minimumVersion.isNull())
-        return true;
-    return QVersionNumber::compare(currentVersion, minimumVersion) >= 0;
-}
-
 bool ThemeCatalogManager::versionGreater(const QString &candidate, const QString &installed)
 {
-    const QVersionNumber candidateVersion = QVersionNumber::fromString(candidate);
-    const QVersionNumber installedVersion = QVersionNumber::fromString(installed);
-    if (candidateVersion.isNull() || installedVersion.isNull())
-        return !candidate.isEmpty() && candidate != installed;
-    return QVersionNumber::compare(candidateVersion, installedVersion) > 0;
+    const auto available = LmgSemVer::parseSemVer(candidate);
+    const auto local = LmgSemVer::parseSemVer(installed);
+    return available.valid && local.valid && LmgSemVer::compareSemVer(available, local) > 0;
 }
 
 void ThemeCatalogManager::refresh()
@@ -360,7 +347,7 @@ void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const
             entry.sizeBytes = object.value(QStringLiteral("size_bytes")).toVariant().toLongLong();
             entry.downloads = object.value(QStringLiteral("downloads")).toVariant().toLongLong();
             entry.updatedAt = object.value(QStringLiteral("updated_at")).toString();
-            entry.minAppVersion = object.value(QStringLiteral("min_app_version")).toString();
+            entry.minAppVersion = object.value(QStringLiteral("min_app_version"));
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("theme-rcc-v1"));
             entry.themeApiVersion = qMax(1, object.value(QStringLiteral("theme_api_version")).toInt(1));
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
@@ -390,8 +377,12 @@ void ThemeCatalogManager::install(const QString &id)
         failEntry(row, QStringLiteral("Unsupported theme package format."));
         return;
     }
-    if (!versionAtLeast(QCoreApplication::applicationVersion(), entry.minAppVersion)) {
-        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion));
+    if (!PackageCompatibility::meetsAppMinimum(entry.minAppVersion)) {
+        if (entry.minAppVersion.toString().trimmed().isEmpty()) {
+            failEntry(row, tr("Theme catalog contains an invalid entry."));
+            return;
+        }
+        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion.toString()));
         return;
     }
     if (entry.sizeBytes <= 0 || entry.sizeBytes > kMaxThemeDownloadBytes) {
