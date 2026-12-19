@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QDir>
 #include <QCoreApplication>
+#include <QEvent>
+#include <QPointer>
 #include <QDebug>
 #include <functional>
 
@@ -104,6 +106,41 @@ int main(int argc,char **argv) {
         check(lifecycle.checkpoint(store)&&store.hasStoredSlot("autosave"),"successful first launch creates autosave");
         game.onSave=[&]{lifecycle.unload();store.activate("replacement","1.0.0",1);};
         check(lifecycle.checkpoint(store)&&!store.hasStoredSlot("autosave"),"retired checkpoint cannot write replacement session");
+    }
+    {
+        QTemporaryDir data;
+        check(data.isValid(), "isolated delayed cleanup profile");
+        AppPaths paths(data.path()+"/data", data.path()+"/cache");
+        GameSave store(&paths);
+        GameLifecycle lifecycle;
+        LifecycleProbe replacement;
+        QPointer<LifecycleProbe> old = new LifecycleProbe;
+        int requests = 0, unloads = 0;
+        QObject::connect(&lifecycle, &GameLifecycle::saveRequested, &app, [&] { ++requests; });
+        QObject::connect(&lifecycle, &GameLifecycle::unloaded, &app, [&] { ++unloads; });
+        store.activate("retiring", "1.0.0", 1);
+        lifecycle.attach(old, "retiring");
+        lifecycle.load();
+        lifecycle.start();
+        old->onSave = [&] {
+            old->deleteLater();
+            lifecycle.unload();
+            store.activate("next", "1.0.0", 1);
+            lifecycle.attach(&replacement, "next");
+            lifecycle.load();
+            lifecycle.start();
+        };
+        check(lifecycle.checkpoint(store) && old && unloads == 1 && requests == 0,
+              "retired save skips notification before deferred deletion");
+        QCoreApplication::sendPostedEvents(old.data(), QEvent::DeferredDelete);
+        check(!old && lifecycle.gameId() == "next" && !store.hasStoredSlot("autosave"),
+              "delayed destruction cannot clear or write the replacement");
+        replacement.onSave = [&] { store.set("coins", 7); };
+        check(lifecycle.checkpoint(store) && requests == 1 && store.load()
+              && store.get("coins").toInt() == 7, "replacement saves once after cleanup");
+        lifecycle.unload();
+        lifecycle.unload();
+        check(unloads == 2, "one unload notification per session");
     }
     {
         QTemporaryDir data;
