@@ -106,6 +106,49 @@ int main(int argc,char **argv) {
         check(lifecycle.checkpoint(store)&&!store.hasStoredSlot("autosave"),"retired checkpoint cannot write replacement session");
     }
     {
+        QTemporaryDir data;
+        check(data.isValid(), "isolated recursive save profile");
+        AppPaths paths(data.path()+"/data", data.path()+"/cache");
+        GameSave store(&paths);
+        GameLifecycle lifecycle;
+        LifecycleProbe game, replacement;
+        store.activate("nested", "1.0.0", 1);
+        lifecycle.attach(&game, "nested");
+        lifecycle.load();
+        lifecycle.start();
+        int hooks = 0, requests = 0, writes = 0;
+        game.onSave = [&] {
+            if (++hooks != 1) return;
+            store.set("coins", 1);
+            check(!lifecycle.checkpoint(store), "nested checkpoint cannot confirm unfinished save");
+            check(!store.hasStoredSlot("autosave"), "partial progress never reaches disk");
+            store.set("coins", 2);
+        };
+        const auto request = QObject::connect(&lifecycle, &GameLifecycle::saveRequested, &game, [&] {
+            if (++requests == 1) lifecycle.save();
+        });
+        const auto written = QObject::connect(&store, &GameSave::saved, &game, [&] {
+            if (++writes == 1)
+                check(!lifecycle.checkpoint(store), "completion callback cannot repeat a checkpoint");
+        });
+        check(lifecycle.checkpoint(store), "outer checkpoint completes");
+        check(hooks == 1 && requests == 1 && writes == 1, "one hook, notification and commit");
+        check(store.load() && store.get("coins").toInt() == 2, "final progress is recoverable");
+        QObject::disconnect(request);
+        QObject::disconnect(written);
+        game.onSave = [&] {
+            lifecycle.unload();
+            store.activate("another", "1.0.0", 1);
+            lifecycle.attach(&replacement, "another");
+            lifecycle.load();
+            lifecycle.start();
+            check(lifecycle.checkpoint(store), "replacement can checkpoint inside previous save");
+        };
+        replacement.onSave = [&] { store.set("coins", 3); };
+        check(lifecycle.checkpoint(store) && store.load() && store.get("coins").toInt() == 3,
+              "replacement progress survives outer return");
+    }
+    {
         QTemporaryDir data; AppPaths paths(data.path()+"/data",data.path()+"/cache");
         GameSave store(&paths); GameLifecycle lifecycle; LifecycleProbe game; AppController controller(nullptr);
         store.activate("disk_failure","1.0.0",1);
