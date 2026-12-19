@@ -206,6 +206,12 @@ add_executable(test_app_session test_app_session.cpp)
 target_link_libraries(test_app_session PRIVATE lmg_core)
 add_test(NAME app_session_ownership COMMAND test_app_session)
 
+add_executable(test_external_startup test_external_startup.cpp fixtures/runtime/startup.qrc)
+target_link_libraries(test_external_startup PRIVATE lmg_core)
+add_test(NAME external_startup COMMAND test_external_startup)
+set_tests_properties(external_startup PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1" TIMEOUT 45)
+
 add_executable(test_external_session test_external_session.cpp fixtures/runtime/runtime.qrc fixtures/i18n/locales.qrc)
 target_link_libraries(test_external_session PRIVATE lmg_core)
 add_dependencies(test_external_session compat_rcc_fixtures)
@@ -303,7 +309,8 @@ add_executable(test_sdk_examples test_sdk_examples.cpp ${CMAKE_SOURCE_DIR}/resou
 target_link_libraries(test_sdk_examples PRIVATE lmg_core)
 add_dependencies(test_sdk_examples sdk_rcc_examples)
 add_test(NAME sdk_examples COMMAND test_sdk_examples ${SDK_RCC_DIR})
-set_tests_properties(sdk_examples PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+add_test(NAME sdk_examples_async COMMAND test_sdk_examples ${SDK_RCC_DIR} --async)
+set_tests_properties(sdk_examples sdk_examples_async PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
 
 # The native SDK is independently buildable; compile it on each desktop test kit.
 # This does not load the module or grant the host's native trust permission.

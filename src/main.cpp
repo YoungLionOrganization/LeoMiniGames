@@ -395,8 +395,16 @@ int main(int argc, char *argv[])
                 opened = true;
                 return;
             }
+            // The first smoke tick can precede the asynchronous RCC loaded
+            // signal. The runtime enforces its own startup deadline.
+            if (games.at(index) == smokeModId && externalRuntime.status() == QStringLiteral("loading")
+                && !smokeQmlWarnings && diagnostics.lastError().isEmpty())
+                return;
             if (smokeQmlWarnings || lifecycle.gameId() != games.at(index) || !diagnostics.lastError().isEmpty()) {
-                qCritical() << "Smoke: lifecycle/QML failure" << games.at(index) << diagnostics.lastError(); app.exit(3); return;
+                qCritical() << "Smoke: lifecycle/QML failure" << games.at(index)
+                            << "lifecycle" << lifecycle.gameId() << "external" << externalRuntime.status()
+                            << "warnings" << smokeQmlWarnings << diagnostics.lastError();
+                app.exit(3); return;
             }
             if (compactLandscape && games.at(index) == QStringLiteral("reaction_tap")) {
                 QList<QQuickItem *> items = smokeWindow ? smokeWindow->contentItem()->childItems() : QList<QQuickItem *>{};

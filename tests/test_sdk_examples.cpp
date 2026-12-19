@@ -29,6 +29,8 @@
 #include "core/RccPackageInspector.h"
 #include "core/PackageCompatibility.h"
 #include <QGuiApplication>
+#include <QEventLoop>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QQuickWindow>
 #include <QQuickStyle>
@@ -56,7 +58,8 @@ int main(int argc,char **argv) {
     const QString appData=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     const QString cache=QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     const auto cleanup=qScopeGuard([&]{QDir(appData).removeRecursively();QDir(cache).removeRecursively();});
-    int count=0;auto check=[&](bool ok,const char *name){++count;if(!ok){std::fprintf(stderr,"FAIL: SDK assertion %d: %s\n",count,name);std::fflush(stderr);std::abort();}};check(argc==2,"SDK fixtures supplied");
+    int count=0;auto check=[&](bool ok,const char *name){++count;if(!ok){std::fprintf(stderr,"FAIL: SDK assertion %d: %s\n",count,name);std::fflush(stderr);std::abort();}};check(argc==2 || (argc==3 && app.arguments().last()=="--async"),"SDK fixtures supplied");
+    const bool asyncStartup = argc == 3;
     const QString dir=QString::fromLocal8Bit(argv[1]);
     AppPaths paths(data.path()+"/data",data.path()+"/cache");SettingsManager settings(data.filePath("settings.ini"));LanguageManager language(&settings);AudioManager audio(&settings);GameAudio gameAudio(&audio,&settings);
     // Use independent settings storage so quota fixtures do not change SDK examples.
@@ -110,7 +113,17 @@ int main(int argc,char **argv) {
         save.activate(id,"sdk",inspection.manifest.value("save_version").toInt(1));prefs.activate(id,inspection.manifest.value("settings_schema").toObject().toVariantMap());
         legacySettings.activate(id);legacyAudio.activate(id);gameAudio.activate(id,true);resources.activate(id);i18n.activate(id,"en",{"en","tr","az"});stats.activate(id);achievements.activate(id);
         viewport.update(container.width(),container.height());diagnostics.activate(id,"sdk","ExternalRcc");
-        check(runtime.load(&container,controller.currentGameUrl(),id,false),"actual SDK QML loads in external engine");
+        if (asyncStartup) {
+            QEventLoop wait;
+            QObject::connect(&runtime, &ExternalGameRuntime::loaded, &wait, &QEventLoop::quit);
+            QObject::connect(&runtime, &ExternalGameRuntime::failed, &wait, &QEventLoop::quit);
+            QTimer::singleShot(15000, &wait, &QEventLoop::quit);
+            runtime.loadAsync(&container, controller.currentGameUrl(), id, false);
+            if (runtime.status() == "loading") wait.exec();
+            check(runtime.status() == "ready" && runtime.item(), "SDK QML loads asynchronously");
+        } else {
+            check(runtime.load(&container,controller.currentGameUrl(),id,false),"actual SDK QML loads in external engine");
+        }
         return inspection;
     };
     auto close=[&](const QString &name,const RccPackageInspection &inspection,bool expectedSave=true){input.setFocusRoot(nullptr);lifecycle.save();check(save.forceSave()==expectedSave,"SDK close respects write protection");lifecycle.close();lifecycle.unload();gameAudio.activate("",false);runtime.unload();app.processEvents();controller.closeGame();RccPackageInspector::unmount(dir+"/"+name+".rcc",inspection);};
