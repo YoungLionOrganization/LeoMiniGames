@@ -2,6 +2,7 @@
 #include "GameSettings.h"
 #include "SettingsManager.h"
 #include <QRegularExpression>
+#include <QJsonObject>
 #include <QDataStream>
 #include <QIODevice>
 #include <QJSValue>
@@ -248,7 +249,9 @@ void GameSettings::clear()
 
 void GameSettings::activate(const QString &gameId, const QVariantMap &schema)
 {
-    if (m_gameId == gameId && m_schema == schema)
+    // QVariant equality coerces numeric-looking strings, but manifest rules
+    // distinguish JSON types even inside an enum or the version declaration.
+    if (m_gameId == gameId && QJsonObject::fromVariantMap(m_schema) == QJsonObject::fromVariantMap(schema))
         return;
     m_gameId = gameId;
     m_schema = schema;
