@@ -10,6 +10,7 @@
 #include "core/GameLifecycle.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
+#include <QProcess>
 #include <QCborValue>
 #include <QEventLoop>
 #include <QDebug>
@@ -22,17 +23,35 @@ static QVariantMap cbor(const QVariantMap &state) { return QCborValue::fromCbor(
 static void wait(int ms) { QEventLoop loop; QTimer::singleShot(ms,&loop,&QEventLoop::quit); loop.exec(); }
 static QByteArray bytes(const QString &path) { QFile file(path); if (!file.open(QIODevice::ReadOnly)) return QByteArray{}; return file.readAll(); }
 
-template<class Game> static void session(AppPaths &paths, const QString &id) {
-    GameSave store(&paths); store.activate(id,"1.1.0",1);
-    QVariantMap expected;
-    {
+static void advance(XoxGame &game) { check(game.play(0) && game.play(4), "XOX moves"); }
+static void advance(BlackjackGame &game) { check(!game.playerCards().isEmpty(), "Blackjack hand dealt"); }
+static void advance(MinesweeperGame &game) { check(game.openCell(0), "Minesweeper starts"); }
+static void advance(MemoryMatchGame &game) { check(game.flip(0), "Memory first card"); }
+static void advance(ReactionTapGame &game) {
+    game.startRound();
+    game.tap();
+    check(game.state() == "false_start", "Reaction false start");
+}
+static void advance(TwentyFortyEightGame &game) {
+    check(game.move("left") || game.move("right") || game.move("up") || game.move("down"), "2048 first move");
+}
+
+enum class Phase { Local, Write, Read };
+
+template<class Game> static void session(AppPaths &paths, const QString &id, Phase phase, QVariantMap &states) {
+    if (phase != Phase::Read) {
+        GameSave store(&paths); store.activate(id,"1.1.0",1);
         Game game; game.setSaveService(&store); GameLifecycle lifecycle;
         lifecycle.attach(&game,id); lifecycle.load(); lifecycle.start();
-        lifecycle.pause(); expected=cbor(game.snapshot());
+        if (phase == Phase::Write) advance(game);
+        lifecycle.pause(); states.insert(id, cbor(game.snapshot()));
         check(game.suspended(),"native lifecycle pauses game");
         check(lifecycle.checkpoint(store),"native lifecycle persists LMGSAVE");
         lifecycle.close(); lifecycle.unload();
     }
+    if (phase == Phase::Write) return;
+    auto expected = states.value(id).toMap();
+    check(!expected.isEmpty(), "expected snapshot exists");
     GameSave reopened(&paths); reopened.activate(id,"1.1.0",1);
     Game game; game.setSaveService(&reopened); GameLifecycle lifecycle;
     lifecycle.attach(&game,id); lifecycle.load(); lifecycle.start(); lifecycle.pause();
@@ -45,12 +64,41 @@ template<class Game> static void session(AppPaths &paths, const QString &id) {
     check(restored==expected,"native session reopens same state");
     check(lifecycle.checkpoint(reopened),"reopened state saves safely");
 }
+static void sessions(AppPaths &paths, Phase phase, QVariantMap &states) {
+    session<XoxGame>(paths,"xox", phase, states);
+    session<BlackjackGame>(paths,"blackjack", phase, states);
+    session<MinesweeperGame>(paths,"minesweeper", phase, states);
+    session<TwentyFortyEightGame>(paths,"2048", phase, states);
+    session<MemoryMatchGame>(paths,"memory_match", phase, states);
+    session<ReactionTapGame>(paths,"reaction_tap", phase, states);
+}
 int main(int argc,char **argv) {
     QTemporaryDir directory; qputenv("XDG_DATA_HOME",directory.path().toUtf8()); qputenv("XDG_CONFIG_HOME",directory.path().toUtf8());
     QGuiApplication app(argc,argv); app.setOrganizationName("LMGTests"); app.setApplicationName("BuiltinPersistence");
+    check(directory.isValid(), "temporary profile created");
+    QVariantMap states;
+#if QT_CONFIG(process) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (app.arguments().value(1) == "--checkpoint") {
+        const QString root = app.arguments().value(2);
+        check(!root.isEmpty(), "checkpoint profile supplied");
+        AppPaths writer(root + "/data", root + "/cache");
+        sessions(writer, Phase::Write, states);
+        const auto data = QCborValue::fromVariant(states).toCbor();
+        QFile expected(root + "/expected.cbor");
+        check(expected.open(QIODevice::WriteOnly) && expected.write(data) == data.size()
+              && expected.flush(), "write independent snapshots");
+        return 0;
+    }
+    QTemporaryDir cold;
+    check(cold.isValid(), "cold restart profile created");
+    check(QProcess::execute(app.applicationFilePath(), {"--checkpoint", cold.path()}) == 0,
+          "checkpoint process exited successfully");
+    AppPaths reader(cold.path() + "/data", cold.path() + "/cache");
+    states = QCborValue::fromCbor(bytes(cold.filePath("expected.cbor"))).toVariant().toMap();
+    sessions(reader, Phase::Read, states);
+#endif
     AppPaths paths(directory.path()+"/data",directory.path()+"/cache");
-    session<XoxGame>(paths,"xox"); session<BlackjackGame>(paths,"blackjack"); session<MinesweeperGame>(paths,"minesweeper");
-    session<TwentyFortyEightGame>(paths,"2048"); session<MemoryMatchGame>(paths,"memory_match"); session<ReactionTapGame>(paths,"reaction_tap");
+    sessions(paths, Phase::Local, states);
     XoxGame xox; xox.play(0); xox.play(4); XoxGame xoxCopy;
     check(xoxCopy.restoreSnapshot(cbor(xox.snapshot())) && xoxCopy.board()==xox.board() && xoxCopy.currentPlayer()=="X","XOX resumes turn and board");
     auto invalid=xox.snapshot(); invalid["board"]=QStringList{"O","O","","","","","","",""};
