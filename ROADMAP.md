@@ -65,6 +65,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
     - 83ee534ba3b217c9a907a818458df682769091af integrated #137 (56fb0f5) with the SDK changes. Linux x86_64 GCC and Qt 6.8.2 offscreen passed 898 assertions on three runs of tests/test_external_session.cpp. An HTTPS request to a loopback listener was cancelled exactly once, its callback could not clear settings, and permissions stayed separate across three engines. No TLS handshake or external service was required.
   - [ ] 3.4 Define session teardown ordering — [Architecture L179–L183](ARCHITECTURE.md#L179-L183)
   - [ ] 3.5 Handle suspend, resume and background — [Architecture L185–L189](ARCHITECTURE.md#L185-L189)
+    - Partial host evidence at f1bdd4c5d6e1741a8ab437d38ad815193b89781c · src/main.cpp and src/core/GameLifecycle.cpp guard the active generation across pause, background, checkpoint, foreground and resume. Before the fix three replacement cases failed, including reopening the same game ID. Linux x86_64, GCC and Qt 6.8.2, direct build of tests/test_lifecycle_reentrancy.cpp (/tmp/background35/test) passed all 52 assertions. Host syntax check passed. Physical interruption, minimize and Android recreation remain unverified.
   - [ ] 3.6 Keep lifecycle reentrancy regression fixtures — [Architecture L191–L195](ARCHITECTURE.md#L191-L195)
 
 ### 4. Save, settings and durable storage (P0)
