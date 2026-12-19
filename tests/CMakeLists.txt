@@ -47,6 +47,10 @@ add_executable(test_settings_commit test_settings_commit.cpp)
 target_link_libraries(test_settings_commit PRIVATE lmg_core)
 add_test(NAME settings_commit COMMAND test_settings_commit)
 
+add_executable(test_settings_quota test_settings_quota.cpp)
+target_link_libraries(test_settings_quota PRIVATE lmg_core)
+add_test(NAME settings_quota COMMAND test_settings_quota)
+
 add_executable(test_storage_lock test_storage_lock.cpp)
 target_link_libraries(test_storage_lock PRIVATE lmg_core)
 add_test(NAME exclusive_storage COMMAND test_storage_lock)
@@ -104,7 +108,7 @@ set(COMPAT_FIXTURE_DIR ${CMAKE_SOURCE_DIR}/tests/fixtures/compat)
 set(COMPAT_RCC_DIR ${CMAKE_CURRENT_BINARY_DIR}/compat-rcc)
 file(MAKE_DIRECTORY ${COMPAT_RCC_DIR})
 set(COMPAT_RCC_FILES)
-foreach(name IN ITEMS v0_5_canonical v0_5_legacy_prefix v0_6_services v0_7_modern v0_7_migration unsupported_api malicious_legacy_namespace)
+foreach(name IN ITEMS v0_5_canonical v0_5_legacy_prefix v0_6_services v0_7_modern v0_7_migration unsupported_api unsupported_minimum unsupported_capability malicious_legacy_namespace)
     file(GLOB_RECURSE fixture_inputs CONFIGURE_DEPENDS ${COMPAT_FIXTURE_DIR}/${name}/*)
     set(out ${COMPAT_RCC_DIR}/${name}.rcc)
     add_custom_command(
@@ -146,12 +150,21 @@ target_link_libraries(test_rcc_compat PRIVATE Qt6::Core)
 add_dependencies(test_rcc_compat compat_rcc_fixtures)
 add_test(NAME rcc_backward_compat COMMAND test_rcc_compat ${COMPAT_RCC_DIR})
 
+add_executable(test_rcc_budget test_rcc_budget.cpp)
+target_link_libraries(test_rcc_budget PRIVATE lmg_core)
+add_test(NAME rcc_budget COMMAND test_rcc_budget $<TARGET_FILE:Qt6::rcc>)
+
 add_executable(test_save_safety test_save_safety.cpp
     ${CMAKE_SOURCE_DIR}/src/core/GameSave.cpp ${CMAKE_SOURCE_DIR}/src/core/GameSave.h
     ${CMAKE_SOURCE_DIR}/src/core/AppPaths.cpp ${CMAKE_SOURCE_DIR}/src/core/AppPaths.h)
 target_include_directories(test_save_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_save_safety PRIVATE Qt6::Core Qt6::Qml)
 add_test(NAME save_safety COMMAND test_save_safety)
+
+add_executable(test_game_network test_game_network.cpp)
+target_link_libraries(test_game_network PRIVATE lmg_core)
+add_test(NAME game_network_budget COMMAND test_game_network)
+set_tests_properties(game_network_budget PROPERTIES TIMEOUT 30)
 
 add_executable(test_network_safety test_network_safety.cpp)
 target_include_directories(test_network_safety PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -189,7 +202,11 @@ set_tests_properties(builtin_qml_sessions PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/smoke-data;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/smoke-config;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/smoke-cache"
     TIMEOUT 30)
 
-add_executable(test_external_session test_external_session.cpp fixtures/runtime/runtime.qrc)
+add_executable(test_app_session test_app_session.cpp)
+target_link_libraries(test_app_session PRIVATE lmg_core)
+add_test(NAME app_session_ownership COMMAND test_app_session)
+
+add_executable(test_external_session test_external_session.cpp fixtures/runtime/runtime.qrc fixtures/i18n/locales.qrc)
 target_link_libraries(test_external_session PRIVATE lmg_core)
 add_dependencies(test_external_session compat_rcc_fixtures)
 add_test(NAME external_engine_session COMMAND test_external_session ${COMPAT_RCC_DIR})
@@ -209,6 +226,11 @@ target_link_libraries(test_registry_collision PRIVATE lmg_core)
 add_dependencies(test_registry_collision compat_rcc_fixtures)
 add_test(NAME registry_collision COMMAND test_registry_collision ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
 
+add_executable(test_installed_publisher test_installed_publisher.cpp)
+target_link_libraries(test_installed_publisher PRIVATE lmg_core)
+add_dependencies(test_installed_publisher compat_rcc_fixtures)
+add_test(NAME installed_publisher COMMAND test_installed_publisher ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
+
 add_executable(test_catalog_operations test_catalog_operations.cpp)
 target_link_libraries(test_catalog_operations PRIVATE lmg_core)
 add_dependencies(test_catalog_operations compat_rcc_fixtures)
@@ -226,7 +248,7 @@ add_test(NAME credential_store_order COMMAND test_credential_order)
 set(THEME_RCC_DIR ${CMAKE_CURRENT_BINARY_DIR}/theme-rcc)
 file(MAKE_DIRECTORY ${THEME_RCC_DIR})
 set(THEME_RCC_FILES)
-foreach(name IN ITEMS valid outside cycle bad_api bad_version legacy_data legacy_outside legacy_bad_id legacy_bad_data qml_payload)
+foreach(name IN ITEMS valid updated outside cycle bad_api bad_version legacy_data legacy_outside legacy_bad_id legacy_bad_data qml_payload)
     file(GLOB_RECURSE theme_inputs CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/fixtures/themes/${name}/*)
     set(out ${THEME_RCC_DIR}/${name}.rcc)
     add_custom_command(OUTPUT ${out}

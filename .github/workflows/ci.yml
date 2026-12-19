@@ -30,6 +30,7 @@ jobs:
           python3 tools/source_guard.py
           python3 tools/validate_documentation.py
           python3 tests/test_sdk_tools.py
+          python3 tests/test_publisher_signature.py
           python3 tests/test_ci_scripts.py
           python3 tests/test_distribution.py
           bash -n tools/release/sign-native.sh
@@ -210,7 +211,7 @@ jobs:
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+          bash tools/ci/install_android_sdk.sh "platform-tools" "platforms;${ANDROID_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
       - name: Install Qt for Android
@@ -226,8 +227,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl" "${{ matrix.abi }}"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure Android
@@ -296,7 +296,7 @@ jobs:
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+          bash tools/ci/install_android_sdk.sh "platform-tools" "platforms;${ANDROID_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
       - name: Install all Android Qt ABIs
@@ -312,8 +312,7 @@ jobs:
       - name: Build verified OpenSSL 3.5 LTS for Android
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf perl make
+          bash tools/ci/install_android_openssl_deps.sh
           bash tools/ci/build_android_openssl.sh "$RUNNER_TEMP/lmg-openssl"
           echo "LMG_ANDROID_OPENSSL_ROOT=$RUNNER_TEMP/lmg-openssl" >> "$GITHUB_ENV"
       - name: Configure multi-ABI Android

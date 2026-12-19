@@ -2,6 +2,7 @@
 #include "ThemeCatalogManager.h"
 #include "NetworkSafety.h"
 #include "PackageDownloadQueue.h"
+#include "PackageCompatibility.h"
 #include "CatalogPages.h"
 #include <QScopeGuard>
 #include <QTimer>
@@ -25,7 +26,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
-#include <QVersionNumber>
 #include <QtGlobal>
 
 #include <memory>
@@ -151,7 +151,7 @@ QVariant ThemeCatalogManager::data(const QModelIndex &index, int role) const
     case SizeRole: return entry.sizeBytes;
     case DownloadsRole: return entry.downloads;
     case UpdatedAtRole: return entry.updatedAt;
-    case MinAppVersionRole: return entry.minAppVersion;
+    case MinAppVersionRole: return entry.minAppVersion.toString();
     case PackageFormatRole: return entry.packageFormat;
     case ThemeApiVersionRole: return entry.themeApiVersion;
     case InstalledRole: return installed;
@@ -249,24 +249,11 @@ bool ThemeCatalogManager::validId(const QString &id)
     return pattern.match(id).hasMatch();
 }
 
-bool ThemeCatalogManager::versionAtLeast(const QString &current, const QString &minimum)
-{
-    if (minimum.trimmed().isEmpty())
-        return true;
-    const QVersionNumber currentVersion = QVersionNumber::fromString(current);
-    const QVersionNumber minimumVersion = QVersionNumber::fromString(minimum);
-    if (currentVersion.isNull() || minimumVersion.isNull())
-        return true;
-    return QVersionNumber::compare(currentVersion, minimumVersion) >= 0;
-}
-
 bool ThemeCatalogManager::versionGreater(const QString &candidate, const QString &installed)
 {
-    const QVersionNumber candidateVersion = QVersionNumber::fromString(candidate);
-    const QVersionNumber installedVersion = QVersionNumber::fromString(installed);
-    if (candidateVersion.isNull() || installedVersion.isNull())
-        return !candidate.isEmpty() && candidate != installed;
-    return QVersionNumber::compare(candidateVersion, installedVersion) > 0;
+    const auto available = LmgSemVer::parseSemVer(candidate);
+    const auto local = LmgSemVer::parseSemVer(installed);
+    return available.valid && local.valid && LmgSemVer::compareSemVer(available, local) > 0;
 }
 
 void ThemeCatalogManager::refresh()
@@ -367,7 +354,7 @@ void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const
             entry.sizeBytes = object.value(QStringLiteral("size_bytes")).toVariant().toLongLong();
             entry.downloads = object.value(QStringLiteral("downloads")).toVariant().toLongLong();
             entry.updatedAt = object.value(QStringLiteral("updated_at")).toString();
-            entry.minAppVersion = object.value(QStringLiteral("min_app_version")).toString();
+            entry.minAppVersion = object.value(QStringLiteral("min_app_version"));
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("theme-rcc-v1"));
             entry.themeApiVersion = qMax(1, object.value(QStringLiteral("theme_api_version")).toInt(1));
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
@@ -397,8 +384,12 @@ void ThemeCatalogManager::install(const QString &id)
         failEntry(row, QStringLiteral("Unsupported theme package format."));
         return;
     }
-    if (!versionAtLeast(QCoreApplication::applicationVersion(), entry.minAppVersion)) {
-        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion));
+    if (!PackageCompatibility::meetsAppMinimum(entry.minAppVersion)) {
+        if (entry.minAppVersion.toString().trimmed().isEmpty()) {
+            failEntry(row, tr("Theme catalog contains an invalid entry."));
+            return;
+        }
+        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion.toString()));
         return;
     }
     if (entry.sizeBytes <= 0 || entry.sizeBytes > kMaxThemeDownloadBytes) {
@@ -465,7 +456,7 @@ void ThemeCatalogManager::requestDownloadTicket(int row)
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
-            failEntry(currentRow, QStringLiteral("Theme download ticket failed: %1").arg(reply->errorString()));
+            failEntry(currentRow, QStringLiteral("Theme download ticket failed (network error %1).").arg(int(reply->error())));
             return;
         }
         const QByteArray payload = reply->readAll();
@@ -497,8 +488,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
 {
     if (row < 0 || row >= m_entries.size() || !m_paths || !m_themes)
         return;
-    if (!url.userInfo().isEmpty() || !url.isValid() ||
-        url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty()) {
+    if (!NetworkSafety::packageUrlAllowed(url)) {
         failEntry(row, QStringLiteral("Theme downloads require a valid HTTPS URL without embedded credentials."));
         return;
     }
@@ -521,11 +511,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
     entry.state = QStringLiteral("downloading");
     entry.progress = 0.0;
     updateRow(row, {StateRole, ProgressRole});
-    QNetworkRequest request(url);
-    request.setRawHeader("Accept", "application/octet-stream");
-    request.setTransferTimeout(60000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_impl->network->get(request);
+    QNetworkReply *reply = NetworkSafety::getPackage(m_impl->network, url);
     reply->setReadBufferSize(256 * 1024);
     auto *deadline = new QTimer(reply); deadline->setSingleShot(true);
     connect(deadline, &QTimer::timeout, reply, &QNetworkReply::abort);
@@ -580,7 +566,6 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         }
         job->file.close();
         const auto networkError = reply->error();
-        const QString networkMessage = reply->errorString();
         reply->deleteLater();
 
         const int currentRow = indexOf(job->id);
@@ -592,7 +577,9 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         }
         if (!finalWriteOk || networkError != QNetworkReply::NoError || job->received > qMin(kMaxThemeDownloadBytes, job->expectedSize)) {
             QFile::remove(job->partPath);
-            failEntry(currentRow, QStringLiteral("Theme download failed: %1").arg(networkMessage));
+            failEntry(currentRow, networkError == QNetworkReply::NoError
+                ? QStringLiteral("Theme download failed size or storage checks.")
+                : QStringLiteral("Theme download failed (network error %1).").arg(int(networkError)));
             return;
         }
         const QString actualSha = QString::fromLatin1(job->hash.result().toHex());

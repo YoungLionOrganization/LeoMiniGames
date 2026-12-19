@@ -20,7 +20,9 @@ Package IDs, entry paths, sizes and SHA-256 metadata are validated before activa
 
 YoungLion publisher verification is accepted only from the canonical YoungLion catalog trust boundary. A custom catalog can provide downloadable content but cannot mint a YoungLion Official/Verified/Native-L3 badge.
 
-Installed trust is refreshed from authoritative catalog metadata rather than treating old client-side cache fields as permanent authority.
+The installed game library shows a publisher badge only when a current authoritative catalog decision matches the installation record for the package ID, version, SHA-256, publisher, review state and RCC level. A catalog refresh cannot replace that record. An offline restart or a legacy index without this evidence leaves the library badge unverified. A fresh install or update records the new package after validation.
+
+The optional `installed_provenance` object in the local mod index is historical metadata. It cannot authenticate a signer, authorize native code or grant runtime permissions. Catalog listings still describe the available download independently.
 
 ## Native / L3 plugins
 
@@ -36,7 +38,7 @@ Authentication redirects are refused, responses are bounded and local RCC files 
 
 ## Network
 
-Catalog/ticket requests use HTTPS, transfer timeouts, bounded responses and redirect policies. Download ticket endpoints must remain on the configured catalog origin. Download artifacts may use HTTPS CDN URLs, but size and SHA-256 integrity are verified before installation.
+Catalog/ticket requests use HTTPS, transfer timeouts, bounded responses and redirect policies. Download ticket endpoints must remain on the configured catalog origin. The catalog or ticket selects the HTTPS origin for each mod or theme download. A CDN must be named directly. Up to five redirects may stay on that host and effective port. Repeated URLs, embedded credentials, local names and private IP literals are rejected. These URL checks do not establish where a DNS name resolves. Package errors omit signed URLs and server response text. Size and SHA-256 checks still apply before installation.
 
 Modern v0.7 external games require a declared network capability for HTTPS runtime access. Installed legacy v0.5/v0.6 RCC games retain their historical HTTPS behavior for backward compatibility. External network access does not grant local filesystem access.
 

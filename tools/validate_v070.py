@@ -19,24 +19,34 @@ def require(rel, needles):
         if n not in s: err(f'{rel}: missing contract token {n!r}')
     if all(n in s for n in needles): ok(f'{rel} contract')
 
-cmake=text('CMakeLists.txt')
-if 'project(LeoMiniGames VERSION 0.7.0' in cmake and 'LEOMINIGAMES_ANDROID_VERSION_CODE 700' in cmake: ok('version 0.7.0 / Android 700')
-else: err('version mismatch: expected 0.7.0 / 700')
-if 'QUIET COMPONENTS Multimedia' in cmake and 'LMG_HAS_MULTIMEDIA' in cmake: ok('Qt Multimedia capability-probed')
-else: err('Qt Multimedia must remain optional/capability-probed')
+# The audio option permits explicit opt-out, but enabled builds require Multimedia.
+cmake = text('CMakeLists.txt')
+audio_option = re.search(r'(?m)^option\(LEOMINIGAMES_ENABLE_AUDIO\s+"[^"]*"\s+ON\)', cmake)
+audio_package = re.search(
+    r'(?m)^if\(LEOMINIGAMES_ENABLE_AUDIO\)\s+'
+    r'find_package\(Qt6\s+[\d.]+\s+REQUIRED COMPONENTS Multimedia\)', cmake)
+audio_target = re.search(
+    r'(?m)^if\(LEOMINIGAMES_ENABLE_AUDIO AND TARGET Qt6::Multimedia\)\s+'
+    r'target_link_libraries\(lmg_core PUBLIC Qt6::Multimedia\)\s+'
+    r'target_compile_definitions\(lmg_core PUBLIC LMG_HAS_MULTIMEDIA=1\)', cmake)
+if audio_option and audio_package and audio_target:
+    ok('Qt Multimedia required and linked when audio is enabled')
+else:
+    err('Check LEOMINIGAMES_ENABLE_AUDIO default, required Qt Multimedia package, link and feature flag')
 
-# Section 22 was explicitly excluded by the user: CI is allowed, automated tag/release workflow is not.
-wf=ROOT/'.github/workflows'
-if wf.exists():
-    release_files=[p for p in wf.glob('*.y*ml') if 'release' in p.name.lower()]
-    tag_triggers=[]
-    for p in wf.glob('*.y*ml'):
-        s=p.read_text(encoding='utf-8')
-        if re.search(r'(?m)^\s*tags\s*:', s) or 'softprops/action-gh-release' in s or 'gh release create' in s:
-            tag_triggers.append(p.name)
-    if release_files or tag_triggers: err(f'Section 22 exclusion violated: release automation present: {[p.name for p in release_files]+tag_triggers}')
-    else: ok('Section 22 excluded: no tag/GitHub Release automation')
-else: ok('Section 22 excluded: no release workflow directory')
+# validate_release_contract.py checks the canonical version, Android code and
+# protected manual publisher. Keep checking for additional release automation.
+unexpected = []
+for path in (ROOT / '.github/workflows').glob('*.y*ml'):
+    workflow = path.read_text(encoding='utf-8')
+    if (('release' in path.name.lower() and path.name not in {'publish-release.yml', 'distribute-release.yml'})
+            or re.search(r'(?m)^\s*tags\s*:', workflow)
+            or 'softprops/action-gh-release' in workflow or 'gh release create' in workflow):
+        unexpected.append(path.name)
+if unexpected:
+    err(f'Unexpected tag or release automation: {sorted(unexpected)}')
+else:
+    ok('No additional tag or release automation')
 
 require('src/core/LegacySettingsFacade.h',['Q_PROPERTY(bool soundEnabled','setValue','contains','remove'])
 require('src/core/LegacyLanguageFacade.h',['availableLanguages','setLanguage','text('])
@@ -131,12 +141,12 @@ for rel in ['backend_ref','admin_ref','account_ref']:
 ok('backend/admin/account sources are not modified/bundled') if not any((ROOT/x).exists() for x in ['backend_ref','admin_ref','account_ref']) else None
 
 # Run base static guards.
-for tool in ['tools/source_guard.py','tools/validate_project.py','tools/sanity_check.py']:
+for tool in ['tools/source_guard.py','tools/validate_project.py','tools/sanity_check.py','tools/validate_release_contract.py']:
     cp=subprocess.run([sys.executable,str(ROOT/tool)],cwd=ROOT,text=True,capture_output=True)
     if cp.returncode==0: ok(f'{tool} PASS')
     else: err(f'{tool} failed: {(cp.stdout+cp.stderr).strip()}')
 
-print('LeoMiniGames v0.7.0 validator')
+print('LeoMiniGames v0.7 compatibility and current release checks')
 for x in passes: print('PASS:',x)
 for x in warnings: print('WARNING:',x)
 for x in errors: print('ERROR:',x)

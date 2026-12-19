@@ -1,6 +1,8 @@
 {
   "id":"legacy_v06_services",
   "name":"Legacy v0.6 Services Fixture",
+  "icon":"V6",
+  "fixture_metadata":{"revision":1},
   "version":"0.6.2",
   "entry":"Main.qml",
   "package_format":"rcc-v1",

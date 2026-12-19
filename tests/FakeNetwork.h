@@ -8,6 +8,7 @@ public:
     FakeReply(const QNetworkRequest &request, QObject *parent):QNetworkReply(parent) { setRequest(request);setUrl(request.url());open(QIODevice::ReadOnly); }
     void abort() override { if (aborted) return; aborted=true;setError(OperationCanceledError,"cancelled");setFinished(true);emit finished(); }
     void complete(const QByteArray &data, int status=200) {body=data;setAttribute(QNetworkRequest::HttpStatusCodeAttribute,status);emit readyRead();if(!aborted){setFinished(true);emit finished();}}
+    void fail(const QString &message) {setError(ContentAccessDenied, message);setFinished(true);emit finished();}
     void lateComplete(const QByteArray &data) {body=data;setError(NoError,QString{});setAttribute(QNetworkRequest::HttpStatusCodeAttribute,200);emit finished();}
     qint64 bytesAvailable() const override {return body.size()+QNetworkReply::bytesAvailable();}
 protected:

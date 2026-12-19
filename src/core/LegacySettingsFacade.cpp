@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "LegacySettingsFacade.h"
+#include "GameSettings.h"
 #include "SettingsManager.h"
 #include <QtGlobal>
 #include <QStringList>
@@ -38,6 +39,20 @@ LegacySettingsFacade::LegacySettingsFacade(SettingsManager *settings, QObject *p
 bool LegacySettingsFacade::soundEnabled() const { return m_settings && m_settings->soundEnabled(); }
 qreal LegacySettingsFacade::soundVolume() const { return m_settings ? m_settings->soundVolume() : 0.0; }
 bool LegacySettingsFacade::animationsEnabled() const { return !m_settings || m_settings->animationsEnabled(); }
+LegacySettingsFacade *LegacySettingsFacade::createSession(QObject *owner) const
+{
+    auto *session = new LegacySettingsFacade(m_settings, owner);
+    session->activate(m_gameId);
+    return session;
+}
+
+void LegacySettingsFacade::retire()
+{
+    if (m_settings) disconnect(m_settings, nullptr, this, nullptr);
+    m_settings = nullptr;
+    m_gameId.clear();
+}
+
 void LegacySettingsFacade::activate(const QString &gameId) { m_gameId = gameId.trimmed(); }
 
 bool LegacySettingsFacade::safeKey(const QString &key)
@@ -92,8 +107,18 @@ void LegacySettingsFacade::setValue(const QString &key, const QVariant &value)
     if (!m_settings)
         return;
     const QString mapped = storageKey(key);
-    if (!mapped.isEmpty())
-        m_settings->setValue(mapped, value);
+    if (mapped.isEmpty()) return;
+
+    // QSettings collapses repeated separators, so check the same logical key.
+    const QString prefix = QStringLiteral("games/%1/settings/").arg(m_gameId);
+    const QString normalized = mapped.split(QLatin1Char('/'), Qt::SkipEmptyParts).join(QLatin1Char('/'));
+    if (normalized.startsWith(prefix)) {
+        GameSettings game(m_settings);
+        game.activate(m_gameId);
+        game.setValue(normalized.mid(prefix.size()), value);
+        return;
+    }
+    m_settings->setValue(mapped, value);
 }
 
 bool LegacySettingsFacade::contains(const QString &key) const

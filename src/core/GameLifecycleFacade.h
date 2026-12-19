@@ -9,6 +9,8 @@ class GameLifecycleFacade final : public QObject
     Q_PROPERTY(QString gameId READ gameId NOTIFY gameChanged)
 public:
     explicit GameLifecycleFacade(GameLifecycle *lifecycle, QObject *parent = nullptr);
+    GameLifecycleFacade *createSession(QObject *owner) const { return new GameLifecycleFacade(m_lifecycle, owner); }
+    void retire();
     QString gameId() const;
     Q_INVOKABLE void load();
     Q_INVOKABLE void start();

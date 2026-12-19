@@ -11,13 +11,16 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QResource>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QSettings>
 
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr int kMaxAliasDepth = 32;
@@ -317,7 +320,32 @@ bool ThemeManager::installThemeRcc(const QString &sourcePath, const QString &exp
         return false;
     }
 
+    if (m_reloading) return false;
+    QLockFile lock(indexPath() + QStringLiteral(".lock"));
+    if (!lock.tryLock()) {
+        setError(QStringLiteral("Theme storage is busy."));
+        return false;
+    }
+    if (!prepareIndex())
+        return false;
     const QString dest = m_paths->themes() + QLatin1Char('/') + actualHash.left(24) + QStringLiteral(".rcc");
+    if (QFileInfo(dest).isSymLink()) {
+        setError(QStringLiteral("Invalid theme destination."));
+        return false;
+    }
+    // Same hash is already installed: treat reinstall as success rather than
+    // trying to register the same RCC root twice.
+    for (auto it = m_records.cbegin(); it != m_records.cend(); ++it) {
+        if (!it->builtIn && QFileInfo(it->filePath).absoluteFilePath() == QFileInfo(dest).absoluteFilePath()) {
+            if (sha256File(dest) != actualHash) {
+                setError(QStringLiteral("Installed theme file changed."));
+                return false;
+            }
+            if ((!expectedId.isEmpty() && it->id != expectedId) || (!expectedVersion.isEmpty() && it->version != expectedVersion) || (expectedThemeApi > 0 && it->document.value(QStringLiteral("theme_api_version"), 1).toInt() != expectedThemeApi)) { setError(tr("Theme catalog identity does not match the package.")); return false; }
+            return true;
+        }
+    }
+
     bool copied = false;
     if (QFileInfo(sourcePath).absoluteFilePath() != QFileInfo(dest).absoluteFilePath()) {
         QFile input(sourcePath);
@@ -348,17 +376,8 @@ bool ThemeManager::installThemeRcc(const QString &sourcePath, const QString &exp
         copied = true;
     }
 
-    // Same hash is already installed: treat reinstall as success rather than
-    // trying to register the same RCC root twice.
-    for (auto it = m_records.cbegin(); it != m_records.cend(); ++it) {
-        if (!it->builtIn && QFileInfo(it->filePath).absoluteFilePath() == QFileInfo(dest).absoluteFilePath()) {
-            if ((!expectedId.isEmpty() && it->id != expectedId) || (!expectedVersion.isEmpty() && it->version != expectedVersion) || (expectedThemeApi > 0 && it->document.value(QStringLiteral("theme_api_version"), 1).toInt() != expectedThemeApi)) { setError(tr("Theme catalog identity does not match the package.")); return false; }
-            return true;
-        }
-    }
-
     ThemeRecord candidate;
-    if (!loadExternalRecord(dest, &candidate)) {
+    if (!loadExternalRecord(dest, &candidate, actualHash)) {
         if (copied)
             QFile::remove(dest);
         return false;
@@ -389,13 +408,21 @@ bool ThemeManager::installThemeRcc(const QString &sourcePath, const QString &exp
         }
     }
 
-    // Candidate is already parsed and registered, so commit is a no-fail map
-    // swap. Only after that do we release/delete the old RCC.
+    auto files = m_files;
+    files.insert(candidate.id, QFileInfo(dest).fileName());
+    if (!commitIndex(files)) {
+        QResource::unregisterResource(candidate.filePath, candidate.mountRoot);
+        if (copied)
+            QFile::remove(dest);
+        setError(QStringLiteral("Cannot commit installed themes."));
+        return false;
+    }
     m_records.insert(candidate.id, candidate);
     if (replacing && previous.registered)
         QResource::unregisterResource(previous.filePath, previous.mountRoot);
-    if (replacing && QFileInfo(previous.filePath).absoluteFilePath() != QFileInfo(candidate.filePath).absoluteFilePath())
-        QFile::remove(previous.filePath);
+    if (replacing && previous.filePath != candidate.filePath && !QFile::remove(previous.filePath))
+        qWarning("Previous theme file could not be removed. It is excluded from the installed index.");
+    lock.unlock();
 
     if (replacing)
         emit themeUpdated(candidate.id);
@@ -420,37 +447,110 @@ bool ThemeManager::removeTheme(const QString &id)
         setError(QStringLiteral("Built-in or unknown theme cannot be removed."));
         return false;
     }
+    if (m_reloading) return false;
+    QLockFile lock(indexPath() + QStringLiteral(".lock"));
+    if (!lock.tryLock()) {
+        setError(QStringLiteral("Theme storage is busy."));
+        return false;
+    }
+    if (!prepareIndex())
+        return false;
     const ThemeRecord record = m_records.value(id);
     if (record.registered && !QResource::unregisterResource(record.filePath, record.mountRoot)) { setError(QStringLiteral("Could not unmount theme package.")); return false; }
-    if (!QFile::remove(record.filePath)) {
+    auto files = m_files;
+    files.remove(id);
+    if (!commitIndex(files)) {
         if (record.registered) QResource::registerResource(record.filePath, record.mountRoot);
-        setError(QStringLiteral("Could not remove theme package.")); return false;
+        setError(QStringLiteral("Could not commit theme removal."));
+        return false;
     }
-    if (m_activeId == id) applyTheme(m_defaultId);
+    if (!QFile::remove(record.filePath))
+        qWarning("Removed theme file could not be deleted. It is excluded from the installed index.");
     m_records.remove(id);
+    lock.unlock();
+    if (m_activeId == id) applyTheme(m_defaultId);
     emit themeRemoved(id);
     emit themesChanged();
     bumpRevision();
     return true;
 }
 
+QString ThemeManager::indexPath() const
+{
+    return m_paths->themes() + QStringLiteral("/installed-v1.json");
+}
+
+bool ThemeManager::commitIndex(const QJsonObject &files)
+{
+    const QByteArray bytes = QJsonDocument(files).toJson(QJsonDocument::Compact);
+    QSaveFile index(indexPath());
+    if (QFileInfo(indexPath()).isSymLink() || bytes.size() > kMaxManifestBytes || !index.open(QIODevice::WriteOnly)
+        || index.write(bytes) != bytes.size() || !index.commit())
+        return false;
+    m_files = files;
+    m_indexBytes = bytes;
+    return true;
+}
+
+// Called under the writer lock. Snapshot legacy installs before any candidate
+// can appear on disk, and never overwrite a newer generation from another host.
+bool ThemeManager::prepareIndex()
+{
+    QFile index(indexPath());
+    if (m_indexBytes.isEmpty() && !index.exists() && !QFileInfo(index).isSymLink()) {
+        if (commitIndex(m_files))
+            return true;
+    } else if (!m_indexBytes.isEmpty() && !QFileInfo(index).isSymLink()
+               && index.open(QIODevice::ReadOnly) && index.size() == m_indexBytes.size()
+               && index.read(kMaxManifestBytes) == m_indexBytes) {
+        return true;
+    }
+    setError(QStringLiteral("Theme index changed or is unavailable. Restart before modifying themes."));
+    return false;
+}
+
 void ThemeManager::reloadInstalled()
 {
-    if (!m_paths)
+    if (!m_paths || m_reloading)
         return;
+    QScopedValueRollback<bool> loading(m_reloading, true);
     const QDir dir(m_paths->themes());
-    const QFileInfoList files = dir.entryInfoList(QStringList{QStringLiteral("*.rcc")}, QDir::Files, QDir::Name);
-    for (const QFileInfo &file : files) {
-        bool already = false;
-        for (auto it = m_records.cbegin(); it != m_records.cend(); ++it) {
-            const ThemeRecord &r = it.value();
-            if (QFileInfo(r.filePath).absoluteFilePath() == file.absoluteFilePath()) {
-                already = true;
-                break;
-            }
+    QFile index(indexPath());
+    if (index.exists() || QFileInfo(index).isSymLink() || !m_indexBytes.isEmpty()) {
+        if (!QFileInfo(index).isFile() || QFileInfo(index).isSymLink()
+            || !index.open(QIODevice::ReadOnly) || index.size() > kMaxManifestBytes) {
+            setError(QStringLiteral("Cannot read installed themes."));
+            return;
         }
-        if (!already)
-            registerExternal(file.absoluteFilePath());
+        const QByteArray bytes = index.read(kMaxManifestBytes + 1);
+        const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+        if (!doc.isObject() || bytes.size() > kMaxManifestBytes
+            || (!m_indexBytes.isEmpty() && m_indexBytes != bytes)) {
+            setError(QStringLiteral("Invalid or changed theme index."));
+            return;
+        }
+        m_indexBytes = bytes;
+        m_files = doc.object();
+        for (auto it = m_files.constBegin(); it != m_files.constEnd(); ++it) {
+            const QString name = it.value().toString();
+            if (it.key().isEmpty() || !name.endsWith(QStringLiteral(".rcc"))
+                || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\'))
+                || name.contains(QLatin1Char(':')) || name.contains(QChar::Null))
+                continue;
+            const QFileInfo file(dir, name);
+            if (!m_records.contains(it.key()) && file.isFile() && !file.isSymLink())
+                registerExternal(file.absoluteFilePath(), it.key());
+        }
+    } else {
+        const auto files = dir.entryInfoList(QStringList{QStringLiteral("*.rcc")},
+                                             QDir::Files | QDir::NoSymLinks, QDir::Name);
+        QSet<QString> mounted;
+        for (const auto &name : std::as_const(m_files))
+            mounted.insert(name.toString());
+        for (const QFileInfo &file : files) {
+            if (!mounted.contains(file.fileName()))
+                registerExternal(file.absoluteFilePath());
+        }
     }
     emit themesChanged();
 }
@@ -475,25 +575,27 @@ bool ThemeManager::loadBuiltIn()
     return true;
 }
 
-bool ThemeManager::registerExternal(const QString &filePath)
+bool ThemeManager::registerExternal(const QString &filePath, const QString &expectedId)
 {
     ThemeRecord record;
     if (!loadExternalRecord(filePath, &record))
         return false;
-    if (record.id == m_defaultId || m_records.contains(record.id)) {
+    if ((!expectedId.isEmpty() && record.id != expectedId) || record.id == m_defaultId || m_records.contains(record.id)) {
         QResource::unregisterResource(record.filePath, record.mountRoot);
         setError(QStringLiteral("Duplicate theme id: %1").arg(record.id));
         return false;
     }
     m_records.insert(record.id, record);
+    if (expectedId.isEmpty())
+        m_files.insert(record.id, QFileInfo(filePath).fileName());
     emit themeInstalled(record.id);
     return true;
 }
 
-bool ThemeManager::loadExternalRecord(const QString &filePath, ThemeRecord *record)
+bool ThemeManager::loadExternalRecord(const QString &filePath, ThemeRecord *record, const QString &expectedHash)
 {
     const QString hash = sha256File(filePath);
-    if (hash.isEmpty()) {
+    if (hash.isEmpty() || (!expectedHash.isEmpty() && expectedHash != hash)) {
         setError(QStringLiteral("Cannot hash theme package."));
         return false;
     }
