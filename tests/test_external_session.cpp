@@ -29,6 +29,7 @@
 #include <QNetworkProxy>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QJsonArray>
 #include <QGuiApplication>
 #include <QMetaMethod>
 #include <QQuickItem>
@@ -106,6 +107,23 @@ int main(int argc, char **argv) {
         controller.openExternalSession(id,entry,"fixture");
         check(runtime.load(&container,entry,id,false),"legacy QML creation");check(diagnostics.lastError().isEmpty(),"legacy services without QML errors");
         auto *scope = QQmlEngine::contextForObject(runtime.item());
+        if (fixture == QStringLiteral("v0_7_modern")) {
+            check(entry == QUrl("qrc:/mods/modern_v07_fixture/Main.qml"), "modern entry selected");
+            check(scope != nullptr, "modern QML context");
+            auto *api = qobject_cast<GameRuntime *>(scope->contextProperty("GameRuntime").value<QObject *>());
+            check(api && api->apiVersion() == "0.7", "modern API visible to the game");
+            QStringList required;
+            for (const auto &value : inspected.manifest.value("required_capabilities").toArray())
+                required.append(value.toString());
+            check(!required.isEmpty(), "modern fixture declares required capabilities");
+            for (const auto &capability : required)
+                check(api->supports(capability) && api->capabilities().contains(capability), "required capability exposed");
+            const auto result = api->checkCompatibility(inspected.manifest.value("api_version").toString(),
+                                                        inspected.manifest.value("min_api_version").toString(),
+                                                        required);
+            check(result.value("ok").toBool() && !result.value("legacy").toBool()
+                  && result.value("hostApiVersion").toString() == "0.7", "modern negotiation");
+        }
         auto *legacy = qobject_cast<LegacySettingsFacade *>(scope->contextProperty("Settings").value<QObject *>());
         auto *modern = qobject_cast<GameSettingsSession *>(scope->contextProperty("GameSettings").value<QObject *>());
         check(legacy && modern, "both settings services available");

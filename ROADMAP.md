@@ -27,6 +27,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
 
 - [ ] 1.0 Catalog compatibility and registry — [Architecture L48–L52](ARCHITECTURE.md#L48-L52)
   - [ ] 1.1 Load a supported API 0.7 fixture — [Architecture L54–L58](ARCHITECTURE.md#L54-L58)
+    - At 46e63abb8811c6cfe3366c646110065a01e2536a on Debian 13 x86_64, Qt 6.8.2 offscreen and GCC, a direct build of tests/test_external_session.cpp passed 908 assertions with the RCC fixtures. tests/fixtures/compat/v0_7_modern selected qrc:/mods/modern_v07_fixture/Main.qml and exposed API 0.7 and all five required capabilities through src/core/GameRuntime.cpp. Substituting an unsupported requirement in a temporary fixture failed the capability check. The installed_api07_session launcher test awaits CI.
   - [ ] 1.2 Reject an incompatible fixture without displacing the installed version — [Architecture L60–L64](ARCHITECTURE.md#L60-L64)
     - At 379ff14e2b51770baa0d5331289bd39fad7d2d57, a direct GCC build of tests/test_catalog_operations.cpp on Debian 13 x86_64 with Qt 6.8.2 passed 85 assertions. src/core/ModManager.cpp rejected the unsupported_api, unsupported_minimum and unsupported_capability RCC fixtures after download. The previous package and index stayed byte-identical, save schema 1 remained selected and the mounted Main.qml was still readable. Full launcher replay after rejection remains unverified.
   - [ ] 1.3 Preserve rcc-v1 and additive manifests — [Architecture L66–L68](ARCHITECTURE.md#L66-L68)
