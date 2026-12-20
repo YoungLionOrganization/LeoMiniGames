@@ -12,6 +12,7 @@
 #include <QUrl>
 #include <memory>
 
+class PackageDownloadQueue;
 class QNetworkAccessManager;
 class AppPaths;
 class SettingsManager;
@@ -55,7 +56,8 @@ public:
     };
     Q_ENUM(Roles)
 
-    explicit ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr);
+    explicit ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr,
+        std::shared_ptr<PackageDownloadQueue> queue = {});
     ~ThemeCatalogManager() override;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;

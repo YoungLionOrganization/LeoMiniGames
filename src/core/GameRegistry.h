@@ -96,7 +96,7 @@ private:
 
     const Entry *find(const QString &id) const;
     bool matches(const Entry &entry) const;
-    void rebuildVisible();
+    void rebuildVisible(std::vector<Entry> *replacement = nullptr);
 
     PluginManager *m_plugins = nullptr;
     ModManager *m_mods = nullptr;

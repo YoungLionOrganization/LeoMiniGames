@@ -179,11 +179,11 @@ void GameSettings::setValue(const QString &key, const QVariant &value)
         emit writeRejected(key, QStringLiteral("Invalid or oversized settings key."));
         return;
     }
-    const QString activeGame = m_gameId;
+    const auto generation = m_generation;
     QVariant snapshot = value;
     if (value.metaType() == QMetaType::fromType<QJSValue>())
         snapshot = value.value<QJSValue>().toVariant();
-    if (activeGame != m_gameId) return;
+    if (generation != m_generation) return;
     if (!accepts(m_schema, key, snapshot)) {
         emit writeRejected(key, QStringLiteral("Value does not match the settings schema."));
         return;
@@ -193,7 +193,7 @@ void GameSettings::setValue(const QString &key, const QVariant &value)
         emit writeRejected(key, QStringLiteral("Settings value exceeds complexity or size limit."));
         return;
     }
-    const QString group = QStringLiteral("games/%1/settings").arg(activeGame);
+    const QString group = QStringLiteral("games/%1/settings").arg(m_gameId);
     const auto keys = m_settings->keysUnder(group);
     const bool existing = keys.contains(key);
     if (keys.size() + (existing ? 0 : 1) > kMaxEntries) {
@@ -211,11 +211,11 @@ void GameSettings::setValue(const QString &key, const QVariant &value)
         }
         total += stored + storedKey.size()*2;
     }
-    if (!m_settings->setValue(full, snapshot)) {
-        emit persistenceFailed();
-        return;
-    }
-    emit valueChanged(key, snapshot);
+    // commitStatusChanged can synchronously retire and reopen the same game.
+    const bool committed = m_settings->setValue(full, snapshot);
+    if (generation != m_generation) return;
+    if (committed) emit valueChanged(key, snapshot);
+    else emit persistenceFailed();
 }
 
 bool GameSettings::contains(const QString &key) const
@@ -229,21 +229,20 @@ void GameSettings::remove(const QString &key)
     const QString full = namespaced(key);
     if (full.isEmpty() || !m_settings)
         return;
-    if (!m_settings->remove(full)) {
-        emit persistenceFailed();
-        return;
-    }
-    emit valueChanged(key, QVariant{});
+    const auto generation = m_generation;
+    const bool committed = m_settings->remove(full);
+    if (generation != m_generation) return;
+    if (committed) emit valueChanged(key, QVariant{});
+    else emit persistenceFailed();
 }
 
 void GameSettings::clear()
 {
     if (m_gameId.isEmpty() || !m_settings)
         return;
-    if (!m_settings->remove(QStringLiteral("games/%1/settings").arg(m_gameId))) {
-        emit persistenceFailed();
-        return;
-    }
+    const auto generation = m_generation;
+    const bool committed = m_settings->remove(QStringLiteral("games/%1/settings").arg(m_gameId));
+    if (!committed && generation == m_generation) emit persistenceFailed();
 }
 
 void GameSettings::activate(const QString &gameId, const QVariantMap &schema)
@@ -252,5 +251,6 @@ void GameSettings::activate(const QString &gameId, const QVariantMap &schema)
         return;
     m_gameId = gameId;
     m_schema = schema;
+    ++m_generation;
     emit gameChanged();
 }

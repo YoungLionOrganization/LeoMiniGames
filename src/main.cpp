@@ -58,6 +58,7 @@
 #include "core/LanguageManager.h"
 #include "core/ModFilterProxyModel.h"
 #include "core/ModManager.h"
+#include "core/PackageDownloadQueue.h"
 #include "core/PluginDiagnostics.h"
 #include "core/PluginManager.h"
 #include "core/SettingsManager.h"
@@ -135,7 +136,8 @@ int main(int argc, char *argv[])
     SettingsManager settings;
     UpdateService updates(&settings);
     ThemeManager theme(&paths);
-    ThemeCatalogManager themeCatalog(&paths, &settings, &theme);
+    auto downloads = std::make_shared<PackageDownloadQueue>();
+    ThemeCatalogManager themeCatalog(&paths, &settings, &theme, nullptr, nullptr, downloads);
     ThemeInstalledModel themeInstalledModel(&theme, &themeCatalog);
     ThemeFilterProxyModel themeExplore;
     themeExplore.setSourceModel(&themeCatalog);
@@ -146,7 +148,7 @@ int main(int argc, char *argv[])
     AudioManager audio(&settings);
     PluginManager plugins(&paths);
     LanguageManager language(&settings);
-    ModManager mods(&paths, &settings);
+    ModManager mods(&paths, &settings, nullptr, nullptr, downloads);
     GameRegistry registry(&plugins, &mods);
     AppController controller(&registry);
     BackNavigation backNavigation;
@@ -289,21 +291,20 @@ int main(int argc, char *argv[])
         achievements.activate(QString{});
     });
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [&](Qt::ApplicationState state) {
+        const auto session = lifecycle.generation();
         if (state == Qt::ApplicationActive) gameAudio.resumeAll();
         else gameAudio.pauseAll();
-        if (controller.currentGameId().isEmpty())
+        if (controller.currentGameId().isEmpty() || session != lifecycle.generation())
             return;
         if (state == Qt::ApplicationInactive || state == Qt::ApplicationSuspended || state == Qt::ApplicationHidden) {
             gameInput.reset();
-            lifecycle.pause();
-            lifecycle.background();
-            if (!lifecycle.checkpoint(gameSave))
+            if (session != lifecycle.generation()) return;
+            if (!lifecycle.suspendForBackground(gameSave))
                 qWarning().noquote() << "Background checkpoint failed; session retained:" << gameSave.lastError();
-            gameAudio.pauseAll();
+            if (session == lifecycle.generation()) gameAudio.pauseAll();
         } else if (state == Qt::ApplicationActive) {
-            lifecycle.foreground();
-            lifecycle.resume();
-            gameAudio.resumeAll();
+            lifecycle.resumeFromBackground();
+            if (session == lifecycle.generation()) gameAudio.resumeAll();
         }
     });
 
@@ -395,8 +396,16 @@ int main(int argc, char *argv[])
                 opened = true;
                 return;
             }
+            // The first smoke tick can precede the asynchronous RCC loaded
+            // signal. The runtime enforces its own startup deadline.
+            if (games.at(index) == smokeModId && externalRuntime.status() == QStringLiteral("loading")
+                && !smokeQmlWarnings && diagnostics.lastError().isEmpty())
+                return;
             if (smokeQmlWarnings || lifecycle.gameId() != games.at(index) || !diagnostics.lastError().isEmpty()) {
-                qCritical() << "Smoke: lifecycle/QML failure" << games.at(index) << diagnostics.lastError(); app.exit(3); return;
+                qCritical() << "Smoke: lifecycle/QML failure" << games.at(index)
+                            << "lifecycle" << lifecycle.gameId() << "external" << externalRuntime.status()
+                            << "warnings" << smokeQmlWarnings << diagnostics.lastError();
+                app.exit(3); return;
             }
             if (compactLandscape && games.at(index) == QStringLiteral("reaction_tap")) {
                 QList<QQuickItem *> items = smokeWindow ? smokeWindow->contentItem()->childItems() : QList<QQuickItem *>{};

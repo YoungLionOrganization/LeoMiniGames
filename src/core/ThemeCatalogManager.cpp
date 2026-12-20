@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ThemeCatalogManager.h"
 #include "NetworkSafety.h"
+#include "PackageDownloadQueue.h"
 #include "PackageCompatibility.h"
 #include "CatalogPages.h"
 #include <QScopeGuard>
@@ -95,24 +96,30 @@ struct ThemeCatalogManager::Impl
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
     CatalogPages pages;
+    std::shared_ptr<PackageDownloadQueue> queue;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
     QSet<QString> activeOperations;
 };
 
-ThemeCatalogManager::ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent, QNetworkAccessManager *network)
+ThemeCatalogManager::ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent, QNetworkAccessManager *network,
+    std::shared_ptr<PackageDownloadQueue> queue)
     : QAbstractListModel(parent),
       m_paths(paths),
       m_settings(settings),
       m_themes(themes),
       m_impl(std::make_unique<Impl>(this, network))
 {
+    m_impl->queue = queue ? std::move(queue) : std::make_shared<PackageDownloadQueue>();
     if (m_themes) {
         connect(m_themes, &ThemeManager::themesChanged, this, &ThemeCatalogManager::notifyInstallStateChanged);
         connect(m_themes, &ThemeManager::activeThemeChanged, this, &ThemeCatalogManager::notifyInstallStateChanged);
     }
 }
 
-ThemeCatalogManager::~ThemeCatalogManager() = default;
+ThemeCatalogManager::~ThemeCatalogManager()
+{
+    m_impl->queue->release(this);
+}
 
 int ThemeCatalogManager::rowCount(const QModelIndex &parent) const
 {
@@ -227,9 +234,9 @@ void ThemeCatalogManager::failEntry(int row, const QString &message)
 {
     if (row < 0 || row >= m_entries.size())
         return;
+    m_impl->queue->release(this, row);
     Entry &entry = m_entries[row];
-    if (m_impl)
-        m_impl->activeOperations.remove(entry.id);
+    m_impl->activeOperations.remove(entry.id);
     entry.state = QStringLiteral("error");
     entry.operationError = message;
     entry.progress = 0.0;
@@ -365,7 +372,7 @@ void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const
 
 void ThemeCatalogManager::install(const QString &id)
 {
-    if (m_loading) return;
+    if (m_loading || !m_themes || !m_paths) return;
     const int row = indexOf(id);
     if (row < 0)
         return;
@@ -401,12 +408,17 @@ void ThemeCatalogManager::install(const QString &id)
     entry.operationError.clear();
     updateRow(row, {StateRole, ProgressRole, OperationErrorRole});
 
-    const QUrl direct(entry.downloadUrl);
-    if (direct.isValid() && direct.scheme() == QStringLiteral("https") && !direct.host().isEmpty()) {
-        startDownload(row, direct, entry.sha256, entry.sizeBytes);
-        return;
+    if (!m_impl->queue->submit(this, row, entry.sizeBytes, [this, row] {
+        const Entry &entry = m_entries.at(row);
+        const QUrl direct(entry.downloadUrl);
+        if (direct.isValid() && direct.scheme() == QStringLiteral("https") && !direct.host().isEmpty()) {
+            startDownload(row, direct, entry.sha256, entry.sizeBytes);
+            return;
+        }
+        requestDownloadTicket(row);
+    })) {
+        failEntry(row, tr("Package exceeds the temporary download budget."));
     }
-    requestDownloadTicket(row);
 }
 
 void ThemeCatalogManager::requestDownloadTicket(int row)
@@ -560,6 +572,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         if (currentRow < 0) {
             m_impl->activeOperations.remove(job->id);
             QFile::remove(job->partPath);
+            m_impl->queue->release(this, job->row);
             return;
         }
         if (!finalWriteOk || networkError != QNetworkReply::NoError || job->received > qMin(kMaxThemeDownloadBytes, job->expectedSize)) {
@@ -589,6 +602,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
                                   : m_themes->lastError());
             return;
         }
+        m_impl->queue->release(this, job->row);
         m_impl->activeOperations.remove(job->id);
         entry.state = QStringLiteral("idle");
         entry.operationError.clear();
@@ -601,7 +615,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
 
 void ThemeCatalogManager::remove(const QString &id)
 {
-    if (!m_themes || !m_themes->isInstalled(id))
+    if (m_impl->activeOperations.contains(id) || !m_themes || !m_themes->isInstalled(id))
         return;
     if (!m_themes->removeTheme(id)) {
         const int row = indexOf(id);
