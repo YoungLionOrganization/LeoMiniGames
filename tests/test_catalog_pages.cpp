@@ -26,9 +26,20 @@ void exercise(Manager &catalog, FakeNetwork &network)
     catalog.refresh();
     network.last->complete(R"({"data":[{"id":"original"}]})");
     if (catalog.count() != 1) qFatal("legacy response failed");
+    // A loading observer may dismiss the catalog before refresh() returns.
+    const auto cancel = QObject::connect(&catalog, &Manager::loadingChanged, &catalog, [&] {
+        if (catalog.loading()) catalog.cancelRefresh();
+    });
+    catalog.refresh();
+    QObject::disconnect(cancel);
+    if (catalog.loading() || !network.last->aborted || id(0) != "original")
+        qFatal("immediate cancellation left the first page active");
+    auto *cancelled = network.last;
     const auto first = page(1, 2, 0, 100);
     const auto second = page(2, 2, 100, 1);
     catalog.refresh();
+    cancelled->lateComplete(R"({"data":[{"id":"stale"}]})");
+    if (!catalog.loading() || id(0) != "original") qFatal("cancelled refresh replaced retry");
     network.last->complete(first);
     if (!catalog.loading() || id(0) != "original" ||
         QUrlQuery(network.last->url()).queryItemValue("page") != "2")
