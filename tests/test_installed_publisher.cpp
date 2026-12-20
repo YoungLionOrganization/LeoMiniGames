@@ -47,12 +47,35 @@ int main(int argc, char **argv)
         mods.refresh();
         network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{item}}}).toJson());
     };
+    const auto installedRecord = [&] {
+        QFile file(paths.mods() + "/installed.json");
+        if (!file.open(QIODevice::ReadOnly)) qFatal("cannot read installed index");
+        const auto rows = QJsonDocument::fromJson(file.readAll()).array();
+        if (rows.size() != 1) qFatal("expected a single installed package");
+        return rows.first().toObject();
+    };
     const auto check = [&](bool verified) {
         const auto index = games.index(0, 0);
         if (games.count() != 1 || index.data(GameRegistry::IdRole) != id
             || index.data(GameRegistry::VerifiedRole).toBool() != verified
             || index.data(GameRegistry::NativeRole).toBool())
             qFatal("expected verified=%d at request %d, observed %d", int(verified), network.requests, int(index.data(GameRegistry::VerifiedRole).toBool()));
+        if (index.data(GameRegistry::VersionRole) != "0.7.0"
+            || games.entryUrl(id) != QUrl("qrc:/mods/modern_v07_fixture/Main.qml"))
+            qFatal("library identity drifted from the installed package");
+        if (index.data(GameRegistry::PluginLevelRole).toInt() != (verified ? 2 : 1))
+            qFatal("library level does not reflect current verification");
+        const auto evidence = installedRecord().value("installed_provenance").toObject();
+        if (args[3] == "legacy") {
+            if (!evidence.isEmpty()) qFatal("refresh invented missing installation evidence");
+            return;
+        }
+        if (index.data(GameRegistry::PublisherRole) != "Studio A"
+            || evidence.value("id") != id || evidence.value("version") != "0.7.0"
+            || evidence.value("publisher_name") != "Studio A" || evidence.value("publisher_id") != "publisher-a"
+            || evidence.value("verification") != "verified" || evidence.value("sha256") != digest
+            || evidence.value("level").toInt() != 2 || !evidence.value("reviewed").toBool())
+            qFatal("installed publisher evidence changed at request %d", network.requests);
     };
     if (args[3] == "install") {
         refresh(row);
@@ -83,6 +106,9 @@ int main(int argc, char **argv)
     changed["trust"] = QJsonObject{{"reviewed", false}, {"plugin_level", 2}};
     refresh(changed);
     check(false);
+    changed["trust"] = QJsonObject{{"reviewed", true}, {"plugin_level", 1}};
+    refresh(changed);
+    check(false);
     changed = row;
     changed["publisher"] = QJsonObject{{"id", "publisher-a"}, {"type", "official"}, {"display_name", "Studio A"}};
     refresh(changed);
@@ -92,21 +118,15 @@ int main(int argc, char **argv)
     changed["publisher"] = QJsonObject{{"id", "publisher-b"}, {"type", "official"}, {"display_name", "Studio B"}};
     refresh(changed);
     check(false);
-    if (games.index(0, 0).data(GameRegistry::PublisherRole) != "Studio A")
-        qFatal("refresh replaced installed publisher");
     refresh(row);
     check(true);
     if (args[3] == "restart") {
         QFile index(paths.mods() + "/installed.json");
-        if (!index.open(QIODevice::ReadOnly)) return 4;
-        auto record = QJsonDocument::fromJson(index.readAll()).array().first().toObject();
-        index.close();
-        const auto evidence = record.take("installed_provenance").toObject();
-        if (evidence.value("publisher_id") != "publisher-a" || evidence.value("sha256") != digest
-            || evidence.value("level").toInt() != 2 || !evidence.value("reviewed").toBool())
-            qFatal("incomplete installed evidence");
+        auto record = installedRecord();
+        record.remove("installed_provenance");
         record["publisher_verified"] = true;
         if (!index.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 5;
-        index.write(QJsonDocument(QJsonArray{record}).toJson());
+        const auto data = QJsonDocument(QJsonArray{record}).toJson();
+        if (index.write(data) != data.size() || !index.flush()) return 6;
     }
 }
