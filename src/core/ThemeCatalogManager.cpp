@@ -133,7 +133,7 @@ QVariant ThemeCatalogManager::data(const QModelIndex &index, int role) const
     const Entry &entry = m_entries.at(index.row());
     const bool installed = m_themes && m_themes->isInstalled(entry.id);
     const QString installedVersion = installed ? m_themes->installedVersion(entry.id) : QString{};
-    const bool update = installed && versionGreater(entry.version, installedVersion);
+    const bool update = installed && PackageCompatibility::isNewerVersion(entry.version, installedVersion);
     const bool active = m_themes && m_themes->activeThemeId() == entry.id;
     switch (role) {
     case IdRole: return entry.id;
@@ -247,13 +247,6 @@ bool ThemeCatalogManager::validId(const QString &id)
 {
     static const QRegularExpression pattern(QStringLiteral("^[a-z0-9][a-z0-9_.-]{1,127}$"));
     return pattern.match(id).hasMatch();
-}
-
-bool ThemeCatalogManager::versionGreater(const QString &candidate, const QString &installed)
-{
-    const auto available = LmgSemVer::parseSemVer(candidate);
-    const auto local = LmgSemVer::parseSemVer(installed);
-    return available.valid && local.valid && LmgSemVer::compareSemVer(available, local) > 0;
 }
 
 void ThemeCatalogManager::refresh()
@@ -637,7 +630,7 @@ bool ThemeCatalogManager::updateAvailable(const QString &id) const
     const int row = indexOf(id);
     if (row < 0 || !m_themes || !m_themes->isInstalled(id))
         return false;
-    return versionGreater(m_entries.at(row).version, m_themes->installedVersion(id));
+    return PackageCompatibility::isNewerVersion(m_entries.at(row).version, m_themes->installedVersion(id));
 }
 
 QVariantMap ThemeCatalogManager::entryInfo(const QString &id) const

@@ -225,6 +225,9 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
     case SettingsSchemaRole: return entry.settingsSchema;
     case UpdatedAtRole: return entry.updatedAt;
     case InCatalogRole: return entry.inCatalog;
+    case UpdateAvailableRole:
+        return entry.installed && entry.inCatalog
+            && PackageCompatibility::isNewerVersion(entry.version, entry.installedVersion);
     default: return QVariant{};
     }
 }
@@ -244,7 +247,7 @@ QHash<int, QByteArray> ModManager::roleNames() const
         {SourceAvailableRole, "modSourceAvailable"}, {PluginLevelRole, "modPluginLevel"}, {NativeRole, "modNative"},
         {ReviewedRole, "modReviewed"}, {SaveVersionRole, "modSaveVersion"}, {DefaultLocaleRole, "modDefaultLocale"},
         {LocalesRole, "modLocales"}, {SettingsSchemaRole, "modSettingsSchema"}, {UpdatedAtRole, "modUpdatedAt"},
-        {InCatalogRole, "modInCatalog"}
+        {InCatalogRole, "modInCatalog"}, {UpdateAvailableRole, "modUpdateAvailable"}
     };
 }
 
@@ -884,7 +887,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
                 entry.state = QStringLiteral("installed");
                 m_impl->queue->release(this, job->row);
                 entry.operationError = QStringLiteral("%1 Previous version restored.").arg(message);
-                updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole});
+                updateRow(job->row, {InstalledRole, InstalledVersionRole, UpdateAvailableRole, StateRole, ErrorRole, ProgressRole});
             } else {
                 entry.installed = false;
                 failEntry(job->row, message);
@@ -923,7 +926,7 @@ void ModManager::startPackageDownload(int row, const QUrl &url,
         }
 
         m_impl->queue->release(this, job->row);
-        updateRow(job->row, {InstalledRole, InstalledVersionRole, StateRole, ErrorRole, ProgressRole,
+        updateRow(job->row, {InstalledRole, InstalledVersionRole, UpdateAvailableRole, StateRole, ErrorRole, ProgressRole,
                              NameRole, LocalizedNameRole, IconRole, IconUrlRole});
         emit modInstalled(entry.id);
     });
@@ -974,7 +977,7 @@ void ModManager::uninstall(const QString &id)
         failEntry(row, tr("Could not commit mod removal.")); return;
     }
     if (!QDir(idDir).removeRecursively()) entry.operationError = tr("Mod removed from index; package files could not be deleted.");
-    updateRow(row, {InstalledRole, InstalledVersionRole, StateRole, ProgressRole, ErrorRole});
+    updateRow(row, {InstalledRole, InstalledVersionRole, UpdateAvailableRole, StateRole, ProgressRole, ErrorRole});
     emit modUninstalled(id);
 }
 

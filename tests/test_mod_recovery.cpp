@@ -92,6 +92,26 @@ int main(int argc, char **argv)
             checkIdentity();
             if (mods.data(mods.index(0, 0), ModManager::VersionRole) != "0.9.0")
                 qFatal("catalog update version was lost");
+            const int updateRole = mods.roleNames().key("modUpdateAvailable", -1);
+            if (updateRole < 0 || !mods.data(mods.index(0, 0), updateRole).toBool())
+                qFatal("newer catalog version not offered");
+            const auto checkUpdate = [&](const QString &version, bool expected) {
+                mods.refresh();
+                const QJsonObject item{{"id", id}, {"version", version}};
+                network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{item}}}).toJson());
+                checkIdentity();
+                if (!mods.error().isEmpty() || mods.data(mods.index(0, 0), updateRole).toBool() != expected)
+                    qFatal("incorrect update indication for %s", qPrintable(version));
+            };
+            for (const auto *version : {"0.6.9", "0.7.0-rc.1", "0.7.0", "0.7.0+build", "invalid", ""})
+                checkUpdate(version, false);
+            checkUpdate("0.10.0", true);
+            mods.refresh();
+            network.last->complete(R"({"data":[]})");
+            checkIdentity();
+            if (mods.data(mods.index(0, 0), ModManager::IdRole) != id
+                || mods.data(mods.index(0, 0), updateRole).toBool())
+                qFatal("removed catalog entry still offers an update");
         } else if (args[3] == "republish") {
             install(id, "0.7.0", "republished.rcc");
         } else if (args[3] == "tampered") {
