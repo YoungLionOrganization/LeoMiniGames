@@ -291,21 +291,20 @@ int main(int argc, char *argv[])
         achievements.activate(QString{});
     });
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [&](Qt::ApplicationState state) {
+        const auto session = lifecycle.generation();
         if (state == Qt::ApplicationActive) gameAudio.resumeAll();
         else gameAudio.pauseAll();
-        if (controller.currentGameId().isEmpty())
+        if (controller.currentGameId().isEmpty() || session != lifecycle.generation())
             return;
         if (state == Qt::ApplicationInactive || state == Qt::ApplicationSuspended || state == Qt::ApplicationHidden) {
             gameInput.reset();
-            lifecycle.pause();
-            lifecycle.background();
-            if (!lifecycle.checkpoint(gameSave))
+            if (session != lifecycle.generation()) return;
+            if (!lifecycle.suspendForBackground(gameSave))
                 qWarning().noquote() << "Background checkpoint failed; session retained:" << gameSave.lastError();
-            gameAudio.pauseAll();
+            if (session == lifecycle.generation()) gameAudio.pauseAll();
         } else if (state == Qt::ApplicationActive) {
-            lifecycle.foreground();
-            lifecycle.resume();
-            gameAudio.resumeAll();
+            lifecycle.resumeFromBackground();
+            if (session == lifecycle.generation()) gameAudio.resumeAll();
         }
     });
 
