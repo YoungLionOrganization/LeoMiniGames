@@ -82,9 +82,10 @@ bool GameLifecycle::dispatchSave(GameSave *checkpointStore) {
     if (m_savingGeneration == generation) return false;
     const QScopedValueRollback<quint64> saving(m_savingGeneration, generation);
     if (invoke("save") && generation == m_generation && active()) emit saveRequested();
-    if (!checkpointStore || generation != m_generation || !readyForCheckpoint(*checkpointStore))
-        return true;
-    return checkpointStore->forceSave();
+    if (!checkpointStore || generation != m_generation) return true;
+    GameSave &gameSave = *checkpointStore;
+    if (!readyForCheckpoint(gameSave)) return true;
+    return gameSave.forceSave();
 }
 bool GameLifecycle::readyForCheckpoint(const GameSave &gameSave) const {
     return active() && m_loadCompleted && m_startCompleted &&
