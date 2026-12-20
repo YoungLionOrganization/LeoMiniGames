@@ -4,6 +4,7 @@
 #include "PluginManager.h"
 
 #include <QModelIndex>
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -89,8 +90,7 @@ int GameRegistry::totalCount() const { return static_cast<int>(m_all.size()); }
 void GameRegistry::refresh()
 {
     const int oldTotal = totalCount();
-    beginResetModel();
-    m_all.clear();
+    std::vector<Entry> next;
     QSet<QString> reservedIds;
 
     if (m_plugins) {
@@ -112,7 +112,7 @@ void GameRegistry::refresh()
             entry.pluginLevel = entry.builtIn ? 2 : 3;
             entry.native = !entry.builtIn;
             entry.license = entry.builtIn ? QStringLiteral("LicenseRef-LMG-SAPEL-1.0") : QString{};
-            m_all.push_back(std::move(entry));
+            next.push_back(std::move(entry));
         }
     }
 
@@ -123,7 +123,7 @@ void GameRegistry::refresh()
                 continue;
             const QString id = modelValue(m_mods, row, "modId").toString();
             bool duplicate = false;
-            for (const Entry &existing : m_all) {
+            for (const Entry &existing : next) {
                 if (existing.id == id) {
                     duplicate = true;
                     break;
@@ -155,17 +155,11 @@ void GameRegistry::refresh()
             entry.sourceUrl = modelValue(m_mods, row, "modSourceUrl").toString();
             entry.sourceAvailable = modelValue(m_mods, row, "modSourceAvailable").toBool();
             entry.saveVersion = qMax(1, modelValue(m_mods, row, "modSaveVersion").toInt());
-            m_all.push_back(std::move(entry));
+            next.push_back(std::move(entry));
         }
     }
 
-    m_visible.clear();
-    for (int i = 0; i < static_cast<int>(m_all.size()); ++i) {
-        if (matches(m_all.at(static_cast<std::size_t>(i))))
-            m_visible.push_back(i);
-    }
-    endResetModel();
-    emit countChanged();
+    rebuildVisible(&next);
     if (oldTotal != totalCount())
         emit totalCountChanged();
     emit refreshed();
@@ -197,16 +191,56 @@ bool GameRegistry::matches(const Entry &entry) const
     return false;
 }
 
-void GameRegistry::rebuildVisible()
+void GameRegistry::rebuildVisible(std::vector<Entry> *replacement)
 {
-    beginResetModel();
-    m_visible.clear();
-    for (int i = 0; i < static_cast<int>(m_all.size()); ++i) {
-        if (matches(m_all.at(static_cast<std::size_t>(i))))
-            m_visible.push_back(i);
+    const auto &entries = replacement ? *replacement : m_all;
+    const int previousCount = rowCount();
+    QHash<QString, int> positions;
+    std::vector<int> target;
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+        if (!matches(entries[i])) continue;
+        positions.insert(entries[i].id, i);
+        target.push_back(i);
     }
-    endResetModel();
-    emit countChanged();
+
+    // Keep existing rows alive by game ID so Qt can track the current game.
+    // Removal notifications must still expose the old entries to observers.
+    for (int row = previousCount - 1; row >= 0; --row) {
+        if (positions.contains(m_all[m_visible[row]].id)) continue;
+        const int last = row;
+        while (row > 0 && !positions.contains(m_all[m_visible[row - 1]].id)) --row;
+        beginRemoveRows({}, row, last);
+        m_visible.erase(m_visible.begin() + row, m_visible.begin() + last + 1);
+        endRemoveRows();
+    }
+    if (replacement) {
+        for (int &index : m_visible)
+            index = positions.value(m_all[index].id);
+        m_all.swap(*replacement);
+        if (!m_visible.empty()) emit dataChanged(index(0), index(rowCount() - 1));
+    }
+
+    for (int row = 0; row < static_cast<int>(target.size()); ++row) {
+        if (row == rowCount()) {
+            beginInsertRows({}, row, static_cast<int>(target.size()) - 1);
+            m_visible.insert(m_visible.end(), target.begin() + row, target.end());
+            endInsertRows();
+            break;
+        }
+        if (m_visible[row] == target[row]) continue;
+        auto from = std::find(m_visible.begin() + row, m_visible.end(), target[row]);
+        if (from == m_visible.end()) {
+            beginInsertRows({}, row, row);
+            m_visible.insert(m_visible.begin() + row, target[row]);
+            endInsertRows();
+        } else {
+            const int source = static_cast<int>(from - m_visible.begin());
+            beginMoveRows({}, source, source, {}, row);
+            std::rotate(m_visible.begin() + row, from, from + 1);
+            endMoveRows();
+        }
+    }
+    if (previousCount != rowCount()) emit countChanged();
 }
 
 const GameRegistry::Entry *GameRegistry::find(const QString &id) const

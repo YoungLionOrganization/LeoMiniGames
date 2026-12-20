@@ -231,6 +231,11 @@ target_link_libraries(test_mod_cancel PRIVATE lmg_core)
 add_dependencies(test_mod_cancel compat_rcc_fixtures)
 add_test(NAME mod_cancel COMMAND test_mod_cancel ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
 
+add_executable(test_library_refresh test_library_refresh.cpp)
+target_link_libraries(test_library_refresh PRIVATE lmg_core)
+add_dependencies(test_library_refresh compat_rcc_fixtures)
+add_test(NAME library_refresh COMMAND test_library_refresh ${COMPAT_RCC_DIR})
+
 add_executable(test_registry_collision test_registry_collision.cpp)
 target_link_libraries(test_registry_collision PRIVATE lmg_core)
 add_dependencies(test_registry_collision compat_rcc_fixtures)
