@@ -1,4 +1,6 @@
 {
+  "Game preparation timed out.": "游戏准备超时。",
+  "CANCEL": "取消",
   "Could not save settings. Check storage and try again.": "无法保存设置。请检查存储空间后重试。",
   "Settings": "设置",
   "Mods": "模组",
@@ -46,6 +48,7 @@
   "Check for updates": "检查更新",
   "Open updater": "打开更新程序",
   "Download update": "下载更新",
+  "Use %1 for updates.": "请使用 %1 更新。",
   "Release notes": "发行说明",
   "Check LeoMiniGames Update Service for application updates.": "通过 LeoMiniGames 更新服务检查应用更新。",
   "Portable build · updates download through LeoMiniGames Update Service.": "便携版本 · 更新通过 LeoMiniGames 更新服务下载。",

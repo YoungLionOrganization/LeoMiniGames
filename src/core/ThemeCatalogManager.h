@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QJsonValue>
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -11,6 +12,7 @@
 #include <QUrl>
 #include <memory>
 
+class PackageDownloadQueue;
 class QNetworkAccessManager;
 class AppPaths;
 class SettingsManager;
@@ -54,7 +56,8 @@ public:
     };
     Q_ENUM(Roles)
 
-    explicit ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr);
+    explicit ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr,
+        std::shared_ptr<PackageDownloadQueue> queue = {});
     ~ThemeCatalogManager() override;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -100,7 +103,7 @@ private:
         qint64 sizeBytes = 0;
         qint64 downloads = 0;
         QString updatedAt;
-        QString minAppVersion;
+        QJsonValue minAppVersion = QJsonValue::Undefined;
         QString packageFormat = QStringLiteral("theme-rcc-v1");
         int themeApiVersion = 1;
         QString sha256;
@@ -121,7 +124,6 @@ private:
     void startDownload(int row, const QUrl &url, const QString &expectedSha, qint64 expectedSize);
     void notifyInstallStateChanged();
     static bool validId(const QString &id);
-    static bool versionAtLeast(const QString &current, const QString &minimum);
     static bool versionGreater(const QString &candidate, const QString &installed);
 
     AppPaths *m_paths = nullptr;

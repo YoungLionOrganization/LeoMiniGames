@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "Đã hết thời gian chuẩn bị trò chơi.",
+  "CANCEL": "HỦY",
   "Could not save settings. Check storage and try again.": "Không thể lưu cài đặt. Kiểm tra bộ nhớ rồi thử lại.",
   "Settings": "Cài đặt",
   "Mods": "Mod",
   "Language": "Ngôn ngữ",
   "Audio": "Âm thanh",
   "Sound effects": "Hiệu ứng âm thanh",
+  "Use %1 for updates.": "Dùng %1 để cập nhật.",
   "Volume": "Âm lượng",
   "Visuals": "Hình ảnh",
   "Animations": "Hoạt ảnh",

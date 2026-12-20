@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "Tempo scaduto durante la preparazione del gioco.",
+  "CANCEL": "ANNULLA",
   "Could not save settings. Check storage and try again.": "Impossibile salvare le impostazioni. Controlla lo spazio di archiviazione e riprova.",
   "Settings": "Impostazioni",
   "Mods": "Mod",
   "Language": "Lingua",
   "Audio": "Audio",
   "Sound effects": "Effetti sonori",
+  "Use %1 for updates.": "Usa %1 per gli aggiornamenti.",
   "Volume": "Volume",
   "Visuals": "Grafica",
   "Animations": "Animazioni",

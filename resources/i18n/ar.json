@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "انتهت مهلة إعداد اللعبة.",
+  "CANCEL": "إلغاء",
   "Could not save settings. Check storage and try again.": "تعذّر حفظ الإعدادات. تحقّق من مساحة التخزين وحاول مرة أخرى.",
   "Settings": "الإعدادات",
   "Mods": "الإضافات",
   "Language": "اللغة",
   "Audio": "الصوت",
   "Sound effects": "المؤثرات الصوتية",
+  "Use %1 for updates.": "استخدم %1 للتحديثات.",
   "Volume": "مستوى الصوت",
   "Visuals": "المظهر",
   "Animations": "الحركات",

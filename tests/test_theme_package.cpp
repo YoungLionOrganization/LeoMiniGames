@@ -1,4 +1,9 @@
 #include "core/ThemeManager.h"
+#include "core/ThemeCatalogManager.h"
+#include "core/SettingsManager.h"
+#include "FakeNetwork.h"
+#include <QJsonDocument>
+#include <QJsonArray>
 #include "core/AppPaths.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -24,6 +29,21 @@ int main(int argc,char **argv) {
  check(!themes.installThemeRcc(source,hash,"test_theme","1.0.0",2),"catalog API mismatch rejected");
  check(themes.installThemeRcc(source,hash,"test_theme","1.0.0",1),"matching candidate installed");check(QFile::exists(mounted),"installed resources mounted");
  check(themes.installedVersion("test_theme")=="1.0.0","installed version truthful");
+ {
+   SettingsManager settings(data.filePath("settings.ini"));
+   FakeNetwork network;
+   ThemeCatalogManager catalog(&paths, &settings, &themes, nullptr, &network);
+   const auto offersUpdate = [&](const QString &version) {
+       catalog.refresh();
+       const QJsonObject row{{"id", "test_theme"}, {"version", version}};
+       network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{row}}}).toJson());
+       return catalog.updateAvailable("test_theme");
+   };
+   check(!offersUpdate("1.0.0-rc.1"), "prerelease precedes installed release");
+   check(!offersUpdate("1.0.0+build.2"), "build metadata does not change precedence");
+   check(!offersUpdate("2.0.0suffix"), "malformed theme update ignored");
+   check(offersUpdate("1.0.1-rc.1"), "newer prerelease recognized");
+ }
  check(!themes.installThemeRcc(source,hash,"other_theme","1.0.0",1),"cached hash still validates identity");
  check(!themes.installThemeRcc(QString::fromLocal8Bit(argv[1])+"/outside.rcc"),"resources outside theme namespace rejected");
  for(const QString &name:{QStringLiteral("cycle"),QStringLiteral("bad_api"),QStringLiteral("bad_version")})

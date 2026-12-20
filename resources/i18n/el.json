@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "Έληξε το χρονικό όριο προετοιμασίας του παιχνιδιού.",
+  "CANCEL": "ΑΚΥΡΩΣΗ",
   "Could not save settings. Check storage and try again.": "Αδυναμία αποθήκευσης ρυθμίσεων. Ελέγξτε τον χώρο αποθήκευσης και δοκιμάστε ξανά.",
   "Settings": "Ρυθμίσεις",
   "Mods": "Mods",
   "Language": "Γλώσσα",
   "Audio": "Ήχος",
   "Sound effects": "Ηχητικά εφέ",
+  "Use %1 for updates.": "Χρησιμοποιήστε %1 για ενημερώσεις.",
   "Volume": "Ένταση",
   "Visuals": "Εμφάνιση",
   "Animations": "Κινήσεις",

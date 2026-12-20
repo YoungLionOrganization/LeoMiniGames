@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "ThemeCatalogManager.h"
 #include "NetworkSafety.h"
+#include "PackageDownloadQueue.h"
+#include "PackageCompatibility.h"
 #include "CatalogPages.h"
 #include <QScopeGuard>
 #include <QTimer>
@@ -24,7 +26,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
-#include <QVersionNumber>
 #include <QtGlobal>
 
 #include <memory>
@@ -95,24 +96,30 @@ struct ThemeCatalogManager::Impl
     QNetworkAccessManager ownedNetwork;
     QNetworkAccessManager *network;
     CatalogPages pages;
+    std::shared_ptr<PackageDownloadQueue> queue;
     QHash<QNetworkReply *, std::shared_ptr<DownloadJob>> downloads;
     QSet<QString> activeOperations;
 };
 
-ThemeCatalogManager::ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent, QNetworkAccessManager *network)
+ThemeCatalogManager::ThemeCatalogManager(AppPaths *paths, SettingsManager *settings, ThemeManager *themes, QObject *parent, QNetworkAccessManager *network,
+    std::shared_ptr<PackageDownloadQueue> queue)
     : QAbstractListModel(parent),
       m_paths(paths),
       m_settings(settings),
       m_themes(themes),
       m_impl(std::make_unique<Impl>(this, network))
 {
+    m_impl->queue = queue ? std::move(queue) : std::make_shared<PackageDownloadQueue>();
     if (m_themes) {
         connect(m_themes, &ThemeManager::themesChanged, this, &ThemeCatalogManager::notifyInstallStateChanged);
         connect(m_themes, &ThemeManager::activeThemeChanged, this, &ThemeCatalogManager::notifyInstallStateChanged);
     }
 }
 
-ThemeCatalogManager::~ThemeCatalogManager() = default;
+ThemeCatalogManager::~ThemeCatalogManager()
+{
+    m_impl->queue->release(this);
+}
 
 int ThemeCatalogManager::rowCount(const QModelIndex &parent) const
 {
@@ -144,7 +151,7 @@ QVariant ThemeCatalogManager::data(const QModelIndex &index, int role) const
     case SizeRole: return entry.sizeBytes;
     case DownloadsRole: return entry.downloads;
     case UpdatedAtRole: return entry.updatedAt;
-    case MinAppVersionRole: return entry.minAppVersion;
+    case MinAppVersionRole: return entry.minAppVersion.toString();
     case PackageFormatRole: return entry.packageFormat;
     case ThemeApiVersionRole: return entry.themeApiVersion;
     case InstalledRole: return installed;
@@ -227,9 +234,9 @@ void ThemeCatalogManager::failEntry(int row, const QString &message)
 {
     if (row < 0 || row >= m_entries.size())
         return;
+    m_impl->queue->release(this, row);
     Entry &entry = m_entries[row];
-    if (m_impl)
-        m_impl->activeOperations.remove(entry.id);
+    m_impl->activeOperations.remove(entry.id);
     entry.state = QStringLiteral("error");
     entry.operationError = message;
     entry.progress = 0.0;
@@ -242,24 +249,11 @@ bool ThemeCatalogManager::validId(const QString &id)
     return pattern.match(id).hasMatch();
 }
 
-bool ThemeCatalogManager::versionAtLeast(const QString &current, const QString &minimum)
-{
-    if (minimum.trimmed().isEmpty())
-        return true;
-    const QVersionNumber currentVersion = QVersionNumber::fromString(current);
-    const QVersionNumber minimumVersion = QVersionNumber::fromString(minimum);
-    if (currentVersion.isNull() || minimumVersion.isNull())
-        return true;
-    return QVersionNumber::compare(currentVersion, minimumVersion) >= 0;
-}
-
 bool ThemeCatalogManager::versionGreater(const QString &candidate, const QString &installed)
 {
-    const QVersionNumber candidateVersion = QVersionNumber::fromString(candidate);
-    const QVersionNumber installedVersion = QVersionNumber::fromString(installed);
-    if (candidateVersion.isNull() || installedVersion.isNull())
-        return !candidate.isEmpty() && candidate != installed;
-    return QVersionNumber::compare(candidateVersion, installedVersion) > 0;
+    const auto available = LmgSemVer::parseSemVer(candidate);
+    const auto local = LmgSemVer::parseSemVer(installed);
+    return available.valid && local.valid && LmgSemVer::compareSemVer(available, local) > 0;
 }
 
 void ThemeCatalogManager::refresh()
@@ -360,7 +354,7 @@ void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const
             entry.sizeBytes = object.value(QStringLiteral("size_bytes")).toVariant().toLongLong();
             entry.downloads = object.value(QStringLiteral("downloads")).toVariant().toLongLong();
             entry.updatedAt = object.value(QStringLiteral("updated_at")).toString();
-            entry.minAppVersion = object.value(QStringLiteral("min_app_version")).toString();
+            entry.minAppVersion = object.value(QStringLiteral("min_app_version"));
             entry.packageFormat = object.value(QStringLiteral("package_format")).toString(QStringLiteral("theme-rcc-v1"));
             entry.themeApiVersion = qMax(1, object.value(QStringLiteral("theme_api_version")).toInt(1));
             entry.sha256 = object.value(QStringLiteral("sha256")).toString().toLower();
@@ -378,7 +372,7 @@ void ThemeCatalogManager::requestCatalogPage(const QString &catalogOrigin, const
 
 void ThemeCatalogManager::install(const QString &id)
 {
-    if (m_loading) return;
+    if (m_loading || !m_themes || !m_paths) return;
     const int row = indexOf(id);
     if (row < 0)
         return;
@@ -390,8 +384,12 @@ void ThemeCatalogManager::install(const QString &id)
         failEntry(row, QStringLiteral("Unsupported theme package format."));
         return;
     }
-    if (!versionAtLeast(QCoreApplication::applicationVersion(), entry.minAppVersion)) {
-        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion));
+    if (!PackageCompatibility::meetsAppMinimum(entry.minAppVersion)) {
+        if (entry.minAppVersion.toString().trimmed().isEmpty()) {
+            failEntry(row, tr("Theme catalog contains an invalid entry."));
+            return;
+        }
+        failEntry(row, QStringLiteral("This theme requires LeoMiniGames %1 or newer.").arg(entry.minAppVersion.toString()));
         return;
     }
     if (entry.sizeBytes <= 0 || entry.sizeBytes > kMaxThemeDownloadBytes) {
@@ -410,12 +408,17 @@ void ThemeCatalogManager::install(const QString &id)
     entry.operationError.clear();
     updateRow(row, {StateRole, ProgressRole, OperationErrorRole});
 
-    const QUrl direct(entry.downloadUrl);
-    if (direct.isValid() && direct.scheme() == QStringLiteral("https") && !direct.host().isEmpty()) {
-        startDownload(row, direct, entry.sha256, entry.sizeBytes);
-        return;
+    if (!m_impl->queue->submit(this, row, entry.sizeBytes, [this, row] {
+        const Entry &entry = m_entries.at(row);
+        const QUrl direct(entry.downloadUrl);
+        if (direct.isValid() && direct.scheme() == QStringLiteral("https") && !direct.host().isEmpty()) {
+            startDownload(row, direct, entry.sha256, entry.sizeBytes);
+            return;
+        }
+        requestDownloadTicket(row);
+    })) {
+        failEntry(row, tr("Package exceeds the temporary download budget."));
     }
-    requestDownloadTicket(row);
 }
 
 void ThemeCatalogManager::requestDownloadTicket(int row)
@@ -569,6 +572,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
         if (currentRow < 0) {
             m_impl->activeOperations.remove(job->id);
             QFile::remove(job->partPath);
+            m_impl->queue->release(this, job->row);
             return;
         }
         if (!finalWriteOk || networkError != QNetworkReply::NoError || job->received > qMin(kMaxThemeDownloadBytes, job->expectedSize)) {
@@ -598,6 +602,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
                                   : m_themes->lastError());
             return;
         }
+        m_impl->queue->release(this, job->row);
         m_impl->activeOperations.remove(job->id);
         entry.state = QStringLiteral("idle");
         entry.operationError.clear();
@@ -610,7 +615,7 @@ void ThemeCatalogManager::startDownload(int row, const QUrl &url, const QString 
 
 void ThemeCatalogManager::remove(const QString &id)
 {
-    if (!m_themes || !m_themes->isInstalled(id))
+    if (m_impl->activeOperations.contains(id) || !m_themes || !m_themes->isInstalled(id))
         return;
     if (!m_themes->removeTheme(id)) {
         const int row = indexOf(id);

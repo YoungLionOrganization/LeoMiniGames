@@ -99,7 +99,7 @@ Item {
                 height: simulated ? Developer.profileHeight : parent.height
                 anchors.centerIn: parent
                 scale: simulated ? Math.min(parent.width / Math.max(1, width), parent.height / Math.max(1, height)) : 1
-                visible: root.externalGame
+                visible: root.externalGame && ExternalRuntime.status === "ready"
                 clip: true
 
                 Rectangle {
@@ -144,6 +144,15 @@ Item {
                 }
 
 
+            }
+
+            LoadingShimmer {
+                anchors.centerIn: parent
+                width: Math.min(parent.width, Constants.n("alias.gameHost.error.maxWidth"))
+                visible: root.externalGame && ExternalRuntime.status === "loading"
+                running: visible
+                Accessible.role: Accessible.ProgressBar
+                Accessible.name: Games.nameFor(App.currentGameId)
             }
 
             Connections {
@@ -205,6 +214,6 @@ Item {
     Component.onCompleted: {
         syncViewport()
         if (root.externalGame)
-            ExternalRuntime.load(externalContainer, App.currentGameUrl, App.currentGameId, App.currentGameSource === "ExternalRcc" && Mods.networkAllowedFor(App.currentGameId))
+            ExternalRuntime.loadAsync(externalContainer, App.currentGameUrl, App.currentGameId, App.currentGameSource === "ExternalRcc" && Mods.networkAllowedFor(App.currentGameId))
     }
 }

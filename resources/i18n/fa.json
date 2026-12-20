@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "مهلت آماده‌سازی بازی به پایان رسید.",
+  "CANCEL": "لغو",
   "Could not save settings. Check storage and try again.": "تنظیمات ذخیره نشد. فضای ذخیره‌سازی را بررسی و دوباره تلاش کنید.",
   "Settings": "تنظیمات",
   "Mods": "مودها",
   "Language": "زبان",
   "Audio": "صدا",
   "Sound effects": "جلوه‌های صوتی",
+  "Use %1 for updates.": "برای به‌روزرسانی از %1 استفاده کنید.",
   "Volume": "بلندی صدا",
   "Visuals": "ظاهر",
   "Animations": "انیمیشن‌ها",

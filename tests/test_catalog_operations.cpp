@@ -65,15 +65,15 @@ int main(int argc,char **argv) {
  auto *failed = download(cdn);
  check(failed && failed->request().maximumRedirectsAllowed() == 5, "bounded redirect chain");
  failed->fail("Error transferring " + cdn);
- auto operationError = [&]() -> QString {
+ auto operationError = [&](const QString &gameId) -> QString {
      for (int row = 0; row < mods.count(); ++row) {
          const auto index = mods.index(row, 0);
-         if (mods.data(index, ModManager::IdRole) == "redirect_fixture")
+         if (mods.data(index, ModManager::IdRole) == gameId)
              return mods.data(index, ModManager::ErrorRole).toString();
      }
      return QString{};
  };
- check(!operationError().isEmpty() && !operationError().contains("token="), "signed URL omitted from error");
+ check(!operationError("redirect_fixture").isEmpty() && !operationError("redirect_fixture").contains("token="), "signed URL omitted from error");
  auto *loop = download(cdn);
  check(loop != nullptr, "start redirect loop fixture");
  loop->redirected(QUrl(cdn));
@@ -81,9 +81,36 @@ int main(int argc,char **argv) {
  for (const char *url : {"https://192.168.1.1/file", "https://[::1]/file", "https://[fd00::1]/file",
                          "https://localhost./file", "https://device.local/file"})
      check(!download(url), "local package address rejected before request");
- QFile incompatible(QString::fromLocal8Bit(argv[1])+"/unsupported_api.rcc");check(incompatible.open(QIODevice::ReadOnly),"incompatible package fixture");const QByteArray candidate=incompatible.readAll();
- mods.refresh();network.last->complete(QJsonDocument(QJsonObject{{"data",QJsonArray{QJsonObject{{"id",id},{"version","0.8.0"},{"sha256",QString::fromLatin1(QCryptographicHash::hash(candidate,QCryptographicHash::Sha256).toHex())},{"size_bytes",candidate.size()},{"download_url","https://example.invalid/package.rcc"}}}}}).toJson());
- mods.install(id);network.last->complete(candidate);check(mods.installedVersion(id)=="0.7.0"&&QFile::exists(package),"incompatible first install keeps previous package");
+ const auto readBytes = [&](const QString &path) {
+     QFile file(path);
+     check(file.open(QIODevice::ReadOnly), "read package or mounted entry");
+     return file.readAll();
+ };
+ const auto installedBytes = readBytes(package);
+ const QUrl entry("qrc:/mods/modern_v07_fixture/Main.qml");
+ const QString resource = ":" + entry.path();
+ const auto originalQml = readBytes(resource);
+ check(!originalQml.isEmpty(), "installed entry is readable before update");
+ for (const QString &fixture : {QStringLiteral("unsupported_api"), QStringLiteral("unsupported_minimum"),
+                                QStringLiteral("unsupported_capability")}) {
+     const auto candidate = readBytes(QString::fromLocal8Bit(argv[1]) + "/" + fixture + ".rcc");
+     const auto digest = QCryptographicHash::hash(candidate, QCryptographicHash::Sha256).toHex();
+     const QJsonObject update{{"id", id}, {"version", "0.8.0"}, {"sha256", QString::fromLatin1(digest)},
+                              {"size_bytes", candidate.size()}, {"download_url", "https://example.invalid/package.rcc"}};
+     mods.refresh();
+     network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{update}}}).toJson());
+     const auto previousIndex = readBytes(index.fileName());
+     const int before = network.requests;
+     mods.install(id);
+     check(network.requests == before + 1, "candidate reached package download");
+     network.last->complete(candidate);
+     const QString reason = fixture == "unsupported_capability" ? "fixture.unknown" : "Unsupported API version";
+     check(operationError(id).contains(reason), "candidate rejected for manifest incompatibility");
+     check(mods.installedVersion(id) == "0.7.0" && mods.saveVersionFor(id) == 1, "installed metadata preserved");
+     check(mods.entryUrl(id) == entry && readBytes(resource) == originalQml, "original QML still mounted");
+     check(readBytes(package) == installedBytes, "installed bytes unchanged");
+     check(readBytes(index.fileName()) == previousIndex, "installed index unchanged");
+ }
  mods.setActiveGameId(id);mods.uninstall(id);check(mods.isInstalled(id)&&QFile::exists(package),"running package cannot uninstall");mods.setActiveGameId(QString{});
  QFile::remove(paths.mods()+"/installed.json");QDir().mkdir(paths.mods()+"/installed.json");mods.uninstall(id);check(mods.isInstalled(id)&&QFile::exists(package),"failed index removal restores package");
  QTemporaryDir outside;const QString sentinel=outside.path()+"/keep";QFile keep(sentinel);keep.open(QIODevice::WriteOnly);keep.write("protected");keep.close();
@@ -104,6 +131,33 @@ int main(int argc,char **argv) {
        == QNetworkRequest::UserVerifiedRedirectPolicy, "theme uses package redirect policy");
  themeReply->redirected(QUrl("https://other.example.invalid/theme"));
  check(themeReply->aborted, "theme redirect rejected");
+ const auto checkMinimum = [&](auto &catalog, FakeNetwork &transport) {
+     const auto attempt = [&](const QJsonValue &minimum, bool allowed) {
+         QJsonObject item = theme;
+         item.insert("min_app_version", minimum);
+         catalog.refresh();
+         transport.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{item}}}).toJson());
+         const int before = transport.requests;
+         catalog.install("test_theme");
+         check(transport.requests == before + int(allowed), "catalog minimum enforced before download");
+         if (allowed) transport.last->fail("fixture complete");
+     };
+     attempt("0.7.3suffix", false);
+     attempt("bad", false);
+     attempt("0.7", false);
+     attempt(7, false);
+     attempt("", false);
+     attempt("0.7.4", false);
+     attempt(QJsonValue::Undefined, true);
+     attempt("0.7.3+build.1", true);
+     app.setApplicationVersion("0.7.3-rc.2");
+     attempt("0.7.3", false);
+     attempt("0.7.3-rc.10", false);
+     attempt("0.7.3-rc.1", true);
+     app.setApplicationVersion("0.7.3");
+ };
+ checkMinimum(mods, network);
+ checkMinimum(themes, themesNetwork);
  FakeNetwork updateNetwork;UpdateService updates(&settings,nullptr,&updateNetwork);updates.checkForUpdates();auto *old=updateNetwork.last;
  updates.setChannel("preview");updates.checkForUpdates();auto *newReply=updateNetwork.last;old->lateComplete("{}");check(updates.checking()&&newReply!=old,"stale update cannot consume new request");
  newReply->complete(R"({"ok":true,"data":{"schema":1,"provider_contract":"leominigames-update-v1","release":{"version":"0.7.4-rc.1","page_url":"https://leominigames.younglion.xyz/updates/release"}}})");check(updates.updateAvailable(),"preview accepts valid prerelease");

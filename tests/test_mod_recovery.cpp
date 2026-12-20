@@ -49,9 +49,49 @@ int main(int argc, char **argv)
             network.last->complete(bytes);
             if (!mods.isInstalled(game)) qFatal("fixture install failed");
         };
+        const auto checkLegacy = [&] {
+            for (int i = 0; i < mods.count(); ++i) {
+                const auto row = mods.index(i, 0);
+                if (mods.data(row, ModManager::IdRole) != legacy) continue;
+                if (mods.data(row, ModManager::NameRole) != "Legacy v0.6 Services Fixture"
+                    || mods.data(row, ModManager::LocalizedNameRole) != "Legacy v0.6 Services Fixture"
+                    || mods.data(row, ModManager::IconRole) != "V6")
+                    qFatal("missing catalog fields hid legacy manifest metadata");
+                if (mods.installedVersion(legacy) != "0.6.2"
+                    || mods.entryUrl(legacy) != QUrl("qrc:/mods/legacy_v06_services/Main.qml"))
+                    qFatal("legacy package identity changed");
+                return;
+            }
+            qFatal("missing legacy catalog entry");
+        };
         if (args[3] == "seed") {
             install(legacy, "0.6.2", "v0_6_services.rcc");
+            checkLegacy();
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"legacy_v06_services","version":"0.6.2","name":"Catalog","localized_name":"Katalog","icon":"CAT"}]})");
+            const auto row = mods.index(0, 0);
+            if (mods.data(row, ModManager::NameRole) != "Catalog"
+                || mods.data(row, ModManager::LocalizedNameRole) != "Katalog"
+                || mods.data(row, ModManager::IconRole) != "CAT")
+                qFatal("explicit catalog labels replaced by manifest");
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"legacy_v06_services","version":"0.6.2"}]})");
+            checkLegacy();
             install(id, "0.7.0", "v0_7_modern.rcc");
+        } else if (args[3] == "version-drift") {
+            const auto checkIdentity = [&] {
+                if (!mods.isInstalled(id) || mods.installedVersion(id) != "0.7.0"
+                    || mods.entryUrl(id) != QUrl("qrc:/mods/modern_v07_fixture/Main.qml")
+                    || mods.saveVersionFor(id) != 1)
+                    qFatal("installed identity disagrees with mounted RCC");
+            };
+            if (network.requests) qFatal("offline identity requires a network request");
+            checkIdentity();
+            mods.refresh();
+            network.last->complete(R"({"data":[{"id":"modern_v07_fixture","version":"0.9.0","entry":"Other.qml","save_version":7}]})");
+            checkIdentity();
+            if (mods.data(mods.index(0, 0), ModManager::VersionRole) != "0.9.0")
+                qFatal("catalog update version was lost");
         } else if (args[3] == "republish") {
             install(id, "0.7.0", "republished.rcc");
         } else if (args[3] == "tampered") {
@@ -59,6 +99,7 @@ int main(int argc, char **argv)
         } else {
             if (!mods.isInstalled(id) || !mods.isInstalled(legacy) || network.requests)
                 qFatal("offline restart lost an installed package");
+            checkLegacy();
             if (args[3] == "recover" && mods.error().isEmpty()) qFatal("missing recovery diagnostic");
             for (int i = 0; i < mods.count(); ++i) {
                 const auto row = mods.index(i, 0);
@@ -77,6 +118,19 @@ int main(int argc, char **argv)
     };
     restart("seed");
     const QString index = temp.filePath("mods/installed.json");
+    const auto originalIndex = readFile(index);
+    auto stale = QJsonDocument::fromJson(originalIndex).array();
+    for (int i = 0; i < stale.size(); ++i) {
+        auto row = stale.at(i).toObject();
+        if (row["id"].toString() != id) continue;
+        row["installed_version"] = "0.9.0";
+        row["entry"] = "Other.qml";
+        row["save_version"] = 7;
+        stale.replace(i, row);
+    }
+    writeFile(index, QJsonDocument(stale).toJson());
+    restart("version-drift");
+    writeFile(index, originalIndex);
     if (!QFile::remove(index)) qFatal("cannot remove fixture index");
     restart("recover");
     restart("normal");

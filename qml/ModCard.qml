@@ -32,10 +32,12 @@ ThemeSurface {
     property bool installedView: false
 
     signal installRequested(string id)
+    signal cancelRequested(string id)
     signal uninstallRequested(string id)
     signal launchRequested(string id)
 
-    readonly property bool busy: modState === "resolving" || modState === "downloading" || modState === "installing"
+    readonly property bool canCancel: modState === "resolving" || modState === "downloading"
+    readonly property bool busy: canCancel || modState === "installing"
     readonly property bool updateAvailable: modInstalled && modVersion.length > 0 && modInstalledVersion !== modVersion
     readonly property real safeProgress: Number.isFinite(Number(modProgress)) ? Math.max(Constants.ratio0, Math.min(Constants.ratio100, Number(modProgress))) : Constants.ratio0
 
@@ -140,21 +142,24 @@ ThemeSurface {
             }
 
             BronzeButton {
-                visible: !root.modInstalled || root.installedView || root.updateAvailable
+                visible: root.busy || !root.modInstalled || root.installedView || root.updateAvailable
                 text: root.modNative ? qsTr("TRUSTED NATIVE")
-                      : root.busy
-                      ? (root.modState === "installing" ? qsTr("Installing…") : qsTr("Downloading…"))
+                      : root.canCancel ? qsTr("CANCEL")
+                      : root.busy ? qsTr("Installing…")
                       : root.updateAvailable ? qsTr("UPDATE")
                       : root.modInstalled ? qsTr("REINSTALL")
                       : qsTr("INSTALL")
                 width: root.installedView ? Constants.n("alias.modCard.actionWidthInstalled") : Constants.n("alias.modCard.actionWidthCatalog")
                 height: Constants.n("alias.modCard.actionHeight")
-                enabled: !root.busy && !root.modNative
-                onClicked: root.installRequested(root.modId)
+                enabled: !root.modNative && (!root.busy || root.canCancel)
+                onClicked: {
+                    if (root.canCancel) root.cancelRequested(root.modId)
+                    else root.installRequested(root.modId)
+                }
             }
 
             ThemeSurface {
-                visible: !root.installedView && root.modInstalled && !root.updateAvailable
+                visible: !root.busy && !root.installedView && root.modInstalled && !root.updateAvailable
                 height: Constants.n("alias.modCard.actionHeight"); width: Constants.n("alias.modCard.installedBadgeWidth"); radius: Constants.radiusMd; color: Constants.surfaceInteractive
                 Text { anchors.centerIn: parent; text: qsTr("INSTALLED"); color: Constants.success; font.pixelSize: Constants.n("alias.modCard.detailFontSize"); font.bold: true }
             }

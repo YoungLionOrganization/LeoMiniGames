@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/mods/startup">
+        <file alias="Main.qml">Startup.qml</file>
+        <file alias="Invalid.qml">Required.qml</file>
+    </qresource>
+</RCC>

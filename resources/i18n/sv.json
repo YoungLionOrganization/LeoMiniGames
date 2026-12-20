@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "Tidsgränsen för att förbereda spelet har gått ut.",
+  "CANCEL": "AVBRYT",
   "Could not save settings. Check storage and try again.": "Det gick inte att spara inställningarna. Kontrollera lagringsutrymmet och försök igen.",
   "Settings": "Inställningar",
   "Mods": "Moddar",
   "Language": "Språk",
   "Audio": "Ljud",
   "Sound effects": "Ljudeffekter",
+  "Use %1 for updates.": "Använd %1 för uppdateringar.",
   "Volume": "Volym",
   "Visuals": "Visuellt",
   "Animations": "Animationer",

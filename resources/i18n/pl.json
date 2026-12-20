@@ -1,10 +1,13 @@
 {
+  "Game preparation timed out.": "Upłynął limit czasu przygotowania gry.",
+  "CANCEL": "ANULUJ",
   "Could not save settings. Check storage and try again.": "Nie udało się zapisać ustawień. Sprawdź pamięć i spróbuj ponownie.",
   "Settings": "Ustawienia",
   "Mods": "Mody",
   "Language": "Język",
   "Audio": "Dźwięk",
   "Sound effects": "Efekty dźwiękowe",
+  "Use %1 for updates.": "Do aktualizacji użyj %1.",
   "Volume": "Głośność",
   "Visuals": "Grafika",
   "Animations": "Animacje",

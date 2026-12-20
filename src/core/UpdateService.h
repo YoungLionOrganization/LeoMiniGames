@@ -23,6 +23,7 @@ class UpdateService final : public QObject
     Q_PROPERTY(bool checking READ checking NOTIFY updateStateChanged)
     Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateStateChanged)
     Q_PROPERTY(bool maintenanceAvailable READ maintenanceAvailable NOTIFY maintenanceAvailabilityChanged)
+    Q_PROPERTY(QString linuxPackage READ linuxPackage CONSTANT)
     Q_PROPERTY(QString installType READ installType NOTIFY maintenanceAvailabilityChanged)
 
 public:
@@ -41,6 +42,7 @@ public:
     bool updateAvailable() const { return m_updateAvailable; }
     bool maintenanceAvailable() const;
     QString installType() const;
+    QString linuxPackage() const;
 
     Q_INVOKABLE void checkForUpdates();
     Q_INVOKABLE void checkForUpdatesAutomatically();
