@@ -10,13 +10,13 @@
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
-static QByteArray page(int number, int pages, int start, int count)
+static QByteArray page(int number, int pages, int start, int count, int total = 101)
 {
     QJsonArray data;
     for (int i = start; i < start + count; ++i)
         data.append(QJsonObject{{"id", QStringLiteral("fixture_%1").arg(i)}});
     return QJsonDocument(QJsonObject{{"data", data}, {"meta", QJsonObject{
-        {"page", number}, {"pages", pages}, {"limit", 100}, {"total", 101}}}}).toJson();
+        {"page", number}, {"pages", pages}, {"limit", 100}, {"total", total}}}}).toJson();
 }
 
 template<class Manager>
@@ -84,6 +84,20 @@ void exercise(Manager &catalog, FakeNetwork &network)
     if (!catalog.loading() || id(100) != "fixture_100") qFatal("stale completion accepted");
     network.last->complete(R"({"data":[{"id":"new_catalog"}]})");
     if (catalog.loading() || catalog.count() != 1 || id(0) != "new_catalog") qFatal("retry failed");
+
+    catalog.refresh();
+    for (int n = 1; n <= 20; ++n) {
+        if (!catalog.loading() || id(0) != "new_catalog") qFatal("limit refresh published early");
+        network.last->complete(page(n, 20, (n - 1) * 100, 100, 2000));
+    }
+    if (catalog.loading() || !catalog.error().isEmpty() || catalog.count() != 2000)
+        qFatal("exact catalog limit rejected");
+    for (int i = 0; i < 2000; ++i)
+        if (id(i) != QStringLiteral("fixture_%1").arg(i)) qFatal("provider order lost");
+    catalog.refresh();
+    network.last->complete(page(1, 20, 0, 100, 2001));
+    if (catalog.loading() || catalog.error().isEmpty() || catalog.count() != 2000
+        || id(1999) != "fixture_1999") qFatal("oversized total replaced the complete model");
 }
 
 int main(int argc, char **argv)
