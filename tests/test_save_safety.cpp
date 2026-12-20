@@ -48,6 +48,49 @@ int main(int argc, char **argv) {
     check(reopened.load(),"reload autosave");check(reopened.get("quick").toInt()==11,"latest dirty state retained");
     QJSEngine engine;save.setEngine(&engine);save.set("js",QVariant::fromValue(engine.evaluate("({list:[1,2], nested:{value:7}})")));
     check(save.save(),"JS object save");check(reopened.load(),"JS object load");check(reopened.get("js").toMap().value("nested").toMap().value("value").toInt()==7,"JS nested value round trip");
+    {
+        GameSave depth(&paths);
+        depth.activate("depth_limit", "1.0.0", 1);
+        QVariant value = QStringLiteral("leaf");
+        for (int i = 0; i < 64; ++i) value = QVariantList{value};
+        const QByteArray binary("a\0b", 3);
+        const QVariantMap indexed{{"0", "first"}, {"length", 1}};
+        depth.set("binary", binary);
+        depth.set("indexed", indexed);
+        depth.set("tree", value);
+        check(depth.get("tree") == value && depth.save(), "64 nested levels are supported");
+        depth.set("tree", QVariantList{value});
+        check(!depth.lastError().isEmpty() && depth.get("tree") == value,
+              "one excess level preserves the previous value");
+        depth.activate("depth_limit", "2.0.0", 2);
+        depth.setEngine(&engine);
+        check(depth.registerMigration(1, 2, engine.evaluate("(function(s){s.tree=[s.tree];return s;})"))
+              && !depth.load() && !depth.forceSave(), "migration cannot add a 65th level");
+        check(depth.registerMigration(1, 2, engine.evaluate("(function(s){return s;})")),
+              "register identity migration");
+        check(depth.load() && depth.get("tree") == value, "identity migration preserves maximum depth");
+        check(depth.forceSave() && depth.load() && depth.get("tree") == value
+              && depth.get("binary").typeId() == QMetaType::QByteArray
+              && depth.get("binary").toByteArray() == binary && depth.get("indexed").toMap() == indexed,
+              "lists, binary and numeric-key maps preserve types on disk");
+    }
+    {
+        GameSave width(&paths);
+        width.activate("node_limit", "1.0.0", 1);
+        // One list plus its elements consumes exactly 100,000 nodes.
+        width.set("items", QVariantList(99999, 1));
+        check(width.contains("items") && width.save(), "maximum node budget is supported");
+        width.activate("node_limit", "2.0.0", 2);
+        width.setEngine(&engine);
+        check(width.registerMigration(1, 2, engine.evaluate("(function(s){s.extra=true;return s;})"))
+              && !width.load() && !width.forceSave(), "migration cannot add a 100001st node");
+        check(width.registerMigration(1, 2, engine.evaluate("(function(s){return s;})")),
+              "register wide identity migration");
+        check(width.load() && width.get("items").toList().size() == 99999,
+              "identity migration preserves maximum node count");
+        width.set("extra", true);
+        check(!width.contains("extra"), "migrated values still consume the entire budget");
+    }
     GameSave bounded(&paths);
     bounded.activate("bounded", "1", 1);
     bounded.set("keep", 42);
@@ -215,6 +258,37 @@ int main(int argc, char **argv) {
     recoveryWriter.set("coins", 8); check(recoveryWriter.save(), "recovery primary seed");
     const QString recoveryPath = paths.saves()+"/recovery_game/autosave.lmgsave";
     const QByteArray recoveryPrimary = bytes(recoveryPath), recoveryBackup = bytes(recoveryPath+".bak");
+    {
+        GameSave chain(&paths);
+        chain.activate("recovery_game", "3.0.0", 3);
+        chain.setEngine(&engine);
+        chain.set("memory", "keep");
+        check(chain.registerMigration(1, 2, engine.evaluate(
+            "(function(s){s.coins += 10; return s;})")), "register first migration");
+        const auto checkRejectedChain = [&] {
+            for (bool backup : {false, true}) {
+                check(!(backup ? chain.restoreBackup("autosave") : chain.load()),
+                      "unfinished chain rejected");
+                check(!chain.forceSave() && !chain.contains("coins") && chain.get("memory") == "keep",
+                      "failed chain neither adopts nor commits intermediate data");
+                check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+                      "both original schema files survive failed chain");
+            }
+        };
+        checkRejectedChain(); // Missing second step.
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){throw new Error('step two failed');})")), "register throwing second step");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){return [s];})")), "register invalid second snapshot");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){s.coins *= 2; return s;})")), "register valid second step");
+        check(chain.load() && chain.loadedSchemaVersion() == 3 && chain.get("coins").toInt() == 36,
+              "retry starts from original primary and applies each step in order");
+        check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+              "loading a complete chain does not relabel the stored files");
+    }
     GameSave migratingRecovery(&paths); migratingRecovery.activate("recovery_game", "2.0.0", 2);
     migratingRecovery.setEngine(&engine); migratingRecovery.set("memory", "keep");
     check(!migratingRecovery.restoreBackup("autosave"), "backup with missing migration rejected");
