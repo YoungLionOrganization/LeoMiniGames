@@ -76,10 +76,58 @@ int main(int argc, char **argv) {
     intact.activate("bounded", "1", 1);
     check(intact.load() && intact.get("keep").toInt() == 42 && !intact.contains("extra"),
           "rejected values never reach disk");
+    auto bytes = [](const QString &path) { QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
+    {
+        // Exercise one host service across game switches, as a launcher does.
+        GameSave shared(&paths);
+        shared.activate("healthy_game", "1.0.0", 1);
+        shared.set("coins", 27);
+        check(shared.save(), "healthy game checkpoint");
+        shared.activate("damaged_game", "1.0.0", 1);
+        shared.set("coins", 1);
+        check(shared.save(), "older checkpoint");
+        shared.set("coins", 2);
+        check(shared.save(), "latest checkpoint");
+        const QString primaryPath = paths.saves() + "/damaged_game/autosave.lmgsave";
+        const QString backupPath = primaryPath + ".bak";
+        const auto primaryData = bytes(primaryPath);
+        const auto backupData = bytes(backupPath);
+        check(primaryData.size() > 12 && backupData.size() > 12, "two complete saves");
+        const auto replaceFile = [&](const QString &path, const QByteArray &data) {
+            QFile output(path);
+            check(output.open(QIODevice::WriteOnly) && output.write(data) == data.size()
+                  && output.flush(), "write isolated damage fixture");
+        };
+        auto badPayload = primaryData;
+        badPayload.back() ^= 1;
+        replaceFile(primaryPath, badPayload);
+        check(shared.load() && shared.get("coins").toInt() == 1, "payload damage falls back to backup");
+        replaceFile(primaryPath, primaryData);
+        auto badBackup = backupData;
+        badBackup.back() ^= 1;
+        replaceFile(backupPath, badBackup);
+        check(shared.load() && shared.get("coins").toInt() == 2, "bad backup leaves primary readable");
+        replaceFile(backupPath, backupData);
+        auto badHeader = primaryData;
+        badHeader.replace(8, 4, QByteArray(4, '\0')); // Zero header length, intact magic and payload.
+        replaceFile(primaryPath, badHeader);
+        check(shared.load() && shared.get("coins").toInt() == 1, "header damage falls back to backup");
+        replaceFile(backupPath, badBackup);
+        check(!shared.load(), "both copies invalid");
+        shared.set("coins", 0);
+        check(!shared.forceSave(), "failed reload protects even a previously recovered slot");
+        shared.activate("healthy_game", "1.0.0", 1);
+        check(shared.load() && shared.get("coins").toInt() == 27, "other game still readable");
+        shared.set("coins", 28);
+        check(shared.forceSave() && shared.load() && shared.get("coins").toInt() == 28,
+              "other game still writable");
+        check(bytes(primaryPath) == badHeader && bytes(backupPath) == badBackup,
+              "unrecoverable copies survive game switch byte for byte");
+    }
+
     GameSave future(&paths); future.activate("future_game", "2.0.0", 2);
     future.set("coins", 99); check(future.save(), "future schema fixture");
     const QString futurePath = paths.saves()+"/future_game/autosave.lmgsave";
-    auto bytes = [](const QString &path) { QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
     const QByteArray original = bytes(futurePath);
     GameSave older(&paths); older.activate("future_game", "1.0.0", 1);
     check(!older.load(), "future schema rejected"); older.set("coins", 0);
