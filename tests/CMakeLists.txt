@@ -250,6 +250,8 @@ add_executable(test_catalog_operations test_catalog_operations.cpp)
 target_link_libraries(test_catalog_operations PRIVATE lmg_core)
 add_dependencies(test_catalog_operations compat_rcc_fixtures)
 add_test(NAME catalog_operations COMMAND test_catalog_operations ${COMPAT_RCC_DIR})
+set_tests_properties(catalog_operations PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 60)
 
 add_test(NAME builtin_qml_landscape COMMAND LeoMiniGames --smoke-test)
 set_tests_properties(builtin_qml_landscape PROPERTIES
