@@ -237,7 +237,7 @@ add_dependencies(test_library_refresh compat_rcc_fixtures)
 add_test(NAME library_refresh COMMAND test_library_refresh ${COMPAT_RCC_DIR})
 
 add_executable(test_registry_collision test_registry_collision.cpp)
-target_link_libraries(test_registry_collision PRIVATE lmg_core)
+target_link_libraries(test_registry_collision PRIVATE lmg_core XoxPlugin)
 add_dependencies(test_registry_collision compat_rcc_fixtures)
 add_test(NAME registry_collision COMMAND test_registry_collision ${COMPAT_RCC_DIR}/v0_7_modern.rcc)
 
