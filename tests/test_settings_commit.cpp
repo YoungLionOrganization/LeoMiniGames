@@ -78,5 +78,48 @@ int main(int argc, char **argv)
     if (!host.setValue("audio/enabled", true) || host.commitFailed() || !host.soundEnabled())
         qFatal("retry after failed sync");
 #endif
+    enum class Operation { Write, Remove, Clear };
+    for (auto operation : {Operation::Write, Operation::Remove, Operation::Clear}) {
+        const auto blockedDir = dir.filePath(QStringLiteral("switch%1").arg(int(operation)));
+        SettingsManager settings(blockedDir + "/prefs.ini");
+        GameSettings scoped(&settings);
+        scoped.activate("first");
+        scoped.setValue("volume", 4);
+        const auto commit = [&] {
+            switch (operation) {
+            case Operation::Write: scoped.setValue("volume", 5); break;
+            case Operation::Remove: scoped.remove("volume"); break;
+            case Operation::Clear: scoped.clear(); break;
+            }
+        };
+        int errors = 0, changes = 0, switches = 0;
+        QObject::connect(&scoped, &GameSettings::persistenceFailed, [&] { ++errors; });
+        QObject::connect(&scoped, &GameSettings::valueChanged, [&] { ++changes; });
+        QObject::connect(&settings, &SettingsManager::commitStatusChanged, [&] {
+            ++switches;
+            scoped.activate(QString{});
+            scoped.activate(settings.commitFailed() ? "first" : "next");
+        });
+        QFile blocker(blockedDir);
+        const auto originalDir = blockedDir + ".original";
+        if (!QDir().rename(blockedDir, originalDir) || !blocker.open(QIODevice::WriteOnly))
+            qFatal("create session switch blocker");
+        blocker.close();
+        commit();
+        if (!settings.commitFailed() || switches != 1 || scoped.value("volume").toInt() != 4)
+            qFatal("expected failure and same-game reopen");
+        if (!blocker.remove() || !QDir().rename(originalDir, blockedDir))
+            qFatal("remove session switch blocker");
+        commit();
+        const auto stored = settings.value("games/first/settings/volume");
+        if (settings.commitFailed() || switches != 2 || scoped.gameId() != "next"
+            || scoped.contains("volume")
+            || (operation == Operation::Write ? stored.toInt() != 5 : stored.isValid()))
+            qFatal("retry targeted the wrong game");
+        if (errors || changes) qFatal("retired write notified a replacement session");
+        scoped.setValue("volume", 6);
+        if (changes != 1 || scoped.value("volume").toInt() != 6)
+            qFatal("replacement must receive its own notification");
+    }
     qInfo("PASS: settings durability and retry");
 }

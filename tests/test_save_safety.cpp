@@ -1,6 +1,9 @@
 #include "core/GameSave.h"
 #include "core/AppPaths.h"
 #include <QCoreApplication>
+#include <QCborMap>
+#include <QCryptographicHash>
+#include <QtEndian>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -45,6 +48,49 @@ int main(int argc, char **argv) {
     check(reopened.load(),"reload autosave");check(reopened.get("quick").toInt()==11,"latest dirty state retained");
     QJSEngine engine;save.setEngine(&engine);save.set("js",QVariant::fromValue(engine.evaluate("({list:[1,2], nested:{value:7}})")));
     check(save.save(),"JS object save");check(reopened.load(),"JS object load");check(reopened.get("js").toMap().value("nested").toMap().value("value").toInt()==7,"JS nested value round trip");
+    {
+        GameSave depth(&paths);
+        depth.activate("depth_limit", "1.0.0", 1);
+        QVariant value = QStringLiteral("leaf");
+        for (int i = 0; i < 64; ++i) value = QVariantList{value};
+        const QByteArray binary("a\0b", 3);
+        const QVariantMap indexed{{"0", "first"}, {"length", 1}};
+        depth.set("binary", binary);
+        depth.set("indexed", indexed);
+        depth.set("tree", value);
+        check(depth.get("tree") == value && depth.save(), "64 nested levels are supported");
+        depth.set("tree", QVariantList{value});
+        check(!depth.lastError().isEmpty() && depth.get("tree") == value,
+              "one excess level preserves the previous value");
+        depth.activate("depth_limit", "2.0.0", 2);
+        depth.setEngine(&engine);
+        check(depth.registerMigration(1, 2, engine.evaluate("(function(s){s.tree=[s.tree];return s;})"))
+              && !depth.load() && !depth.forceSave(), "migration cannot add a 65th level");
+        check(depth.registerMigration(1, 2, engine.evaluate("(function(s){return s;})")),
+              "register identity migration");
+        check(depth.load() && depth.get("tree") == value, "identity migration preserves maximum depth");
+        check(depth.forceSave() && depth.load() && depth.get("tree") == value
+              && depth.get("binary").typeId() == QMetaType::QByteArray
+              && depth.get("binary").toByteArray() == binary && depth.get("indexed").toMap() == indexed,
+              "lists, binary and numeric-key maps preserve types on disk");
+    }
+    {
+        GameSave width(&paths);
+        width.activate("node_limit", "1.0.0", 1);
+        // One list plus its elements consumes exactly 100,000 nodes.
+        width.set("items", QVariantList(99999, 1));
+        check(width.contains("items") && width.save(), "maximum node budget is supported");
+        width.activate("node_limit", "2.0.0", 2);
+        width.setEngine(&engine);
+        check(width.registerMigration(1, 2, engine.evaluate("(function(s){s.extra=true;return s;})"))
+              && !width.load() && !width.forceSave(), "migration cannot add a 100001st node");
+        check(width.registerMigration(1, 2, engine.evaluate("(function(s){return s;})")),
+              "register wide identity migration");
+        check(width.load() && width.get("items").toList().size() == 99999,
+              "identity migration preserves maximum node count");
+        width.set("extra", true);
+        check(!width.contains("extra"), "migrated values still consume the entire budget");
+    }
     GameSave bounded(&paths);
     bounded.activate("bounded", "1", 1);
     bounded.set("keep", 42);
@@ -76,10 +122,58 @@ int main(int argc, char **argv) {
     intact.activate("bounded", "1", 1);
     check(intact.load() && intact.get("keep").toInt() == 42 && !intact.contains("extra"),
           "rejected values never reach disk");
+    auto bytes = [](const QString &path) { QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
+    {
+        // Exercise one host service across game switches, as a launcher does.
+        GameSave shared(&paths);
+        shared.activate("healthy_game", "1.0.0", 1);
+        shared.set("coins", 27);
+        check(shared.save(), "healthy game checkpoint");
+        shared.activate("damaged_game", "1.0.0", 1);
+        shared.set("coins", 1);
+        check(shared.save(), "older checkpoint");
+        shared.set("coins", 2);
+        check(shared.save(), "latest checkpoint");
+        const QString primaryPath = paths.saves() + "/damaged_game/autosave.lmgsave";
+        const QString backupPath = primaryPath + ".bak";
+        const auto primaryData = bytes(primaryPath);
+        const auto backupData = bytes(backupPath);
+        check(primaryData.size() > 12 && backupData.size() > 12, "two complete saves");
+        const auto replaceFile = [&](const QString &path, const QByteArray &data) {
+            QFile output(path);
+            check(output.open(QIODevice::WriteOnly) && output.write(data) == data.size()
+                  && output.flush(), "write isolated damage fixture");
+        };
+        auto badPayload = primaryData;
+        badPayload.back() ^= 1;
+        replaceFile(primaryPath, badPayload);
+        check(shared.load() && shared.get("coins").toInt() == 1, "payload damage falls back to backup");
+        replaceFile(primaryPath, primaryData);
+        auto badBackup = backupData;
+        badBackup.back() ^= 1;
+        replaceFile(backupPath, badBackup);
+        check(shared.load() && shared.get("coins").toInt() == 2, "bad backup leaves primary readable");
+        replaceFile(backupPath, backupData);
+        auto badHeader = primaryData;
+        badHeader.replace(8, 4, QByteArray(4, '\0')); // Zero header length, intact magic and payload.
+        replaceFile(primaryPath, badHeader);
+        check(shared.load() && shared.get("coins").toInt() == 1, "header damage falls back to backup");
+        replaceFile(backupPath, badBackup);
+        check(!shared.load(), "both copies invalid");
+        shared.set("coins", 0);
+        check(!shared.forceSave(), "failed reload protects even a previously recovered slot");
+        shared.activate("healthy_game", "1.0.0", 1);
+        check(shared.load() && shared.get("coins").toInt() == 27, "other game still readable");
+        shared.set("coins", 28);
+        check(shared.forceSave() && shared.load() && shared.get("coins").toInt() == 28,
+              "other game still writable");
+        check(bytes(primaryPath) == badHeader && bytes(backupPath) == badBackup,
+              "unrecoverable copies survive game switch byte for byte");
+    }
+
     GameSave future(&paths); future.activate("future_game", "2.0.0", 2);
     future.set("coins", 99); check(future.save(), "future schema fixture");
     const QString futurePath = paths.saves()+"/future_game/autosave.lmgsave";
-    auto bytes = [](const QString &path) { QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
     const QByteArray original = bytes(futurePath);
     GameSave older(&paths); older.activate("future_game", "1.0.0", 1);
     check(!older.load(), "future schema rejected"); older.set("coins", 0);
@@ -164,6 +258,37 @@ int main(int argc, char **argv) {
     recoveryWriter.set("coins", 8); check(recoveryWriter.save(), "recovery primary seed");
     const QString recoveryPath = paths.saves()+"/recovery_game/autosave.lmgsave";
     const QByteArray recoveryPrimary = bytes(recoveryPath), recoveryBackup = bytes(recoveryPath+".bak");
+    {
+        GameSave chain(&paths);
+        chain.activate("recovery_game", "3.0.0", 3);
+        chain.setEngine(&engine);
+        chain.set("memory", "keep");
+        check(chain.registerMigration(1, 2, engine.evaluate(
+            "(function(s){s.coins += 10; return s;})")), "register first migration");
+        const auto checkRejectedChain = [&] {
+            for (bool backup : {false, true}) {
+                check(!(backup ? chain.restoreBackup("autosave") : chain.load()),
+                      "unfinished chain rejected");
+                check(!chain.forceSave() && !chain.contains("coins") && chain.get("memory") == "keep",
+                      "failed chain neither adopts nor commits intermediate data");
+                check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+                      "both original schema files survive failed chain");
+            }
+        };
+        checkRejectedChain(); // Missing second step.
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){throw new Error('step two failed');})")), "register throwing second step");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){return [s];})")), "register invalid second snapshot");
+        checkRejectedChain();
+        check(chain.registerMigration(2, 3, engine.evaluate(
+            "(function(s){s.coins *= 2; return s;})")), "register valid second step");
+        check(chain.load() && chain.loadedSchemaVersion() == 3 && chain.get("coins").toInt() == 36,
+              "retry starts from original primary and applies each step in order");
+        check(bytes(recoveryPath) == recoveryPrimary && bytes(recoveryPath+".bak") == recoveryBackup,
+              "loading a complete chain does not relabel the stored files");
+    }
     GameSave migratingRecovery(&paths); migratingRecovery.activate("recovery_game", "2.0.0", 2);
     migratingRecovery.setEngine(&engine); migratingRecovery.set("memory", "keep");
     check(!migratingRecovery.restoreBackup("autosave"), "backup with missing migration rejected");
@@ -374,6 +499,45 @@ int main(int argc, char **argv) {
     second.join();
     limited.activate("parallel", "1", 1);
     check(created == 1 && limited.listSlots().size() == 1, "concurrent writers share quota");
+    {
+        // Written by GameSave at v0.7.0 (f340c22), independent of today's encoder.
+        const auto legacy = QByteArray::fromHex(
+            "4c4d47534156450000000085a66d666f726d617456657273696f6e016667616d6549646e6c656761"
+            "63795f666978747572656b67616d6556657273696f6e65302e372e306d736368656d615665727369"
+            "6f6e016974696d657374616d701b000001a28eff86db68636865636b73756d582085e745b0160146"
+            "ed519cb42d4c414cfc2c6fd6faafebe5a76aa0350838cc0205a265636f696e7311656c6576656c66"
+            "666f72657374");
+        GameSave current(&paths);
+        current.activate("legacy_fixture", "1.0.0", 1);
+        const QString root = paths.saves() + "/legacy_fixture";
+        check(QDir().mkpath(root), "legacy fixture directory");
+        const QString path = root + "/autosave.lmgsave";
+        QFile fixture(path);
+        check(fixture.open(QIODevice::WriteOnly) && fixture.write(legacy) == legacy.size(),
+              "stage v0.7.0 checkpoint");
+        fixture.close();
+        check(current.load() && current.get("coins").toInt() == 17
+              && current.get("level").toString() == "forest", "load original v0.7.0 state");
+        current.set("coins", 18);
+        check(current.save() && bytes(path + ".bak") == legacy, "rotation retains exact old bytes");
+        const auto encoded = bytes(path);
+        check(encoded.size() > 12 && encoded.startsWith(QByteArray("LMGSAVE\0", 8)), "LMGSAVE magic");
+        const auto size = qFromBigEndian<quint32>(encoded.constData() + 8);
+        check(size > 0 && size <= 1024 * 1024 && 12 + size < encoded.size(), "bounded big-endian header");
+        const auto header = QCborValue::fromCbor(encoded.mid(12, size)).toMap();
+        const auto payload = encoded.mid(12 + size);
+        check(header.value(QStringLiteral("formatVersion")).toInteger() == 1
+              && header.value(QStringLiteral("schemaVersion")).toInteger() == 1
+              && header.value(QStringLiteral("gameId")).toString() == "legacy_fixture"
+              && header.value(QStringLiteral("gameVersion")).toString() == "1.0.0"
+              && header.value(QStringLiteral("timestamp")).isInteger(), "v1 header metadata");
+        check(header.value(QStringLiteral("checksum")).toByteArray()
+              == QCryptographicHash::hash(payload, QCryptographicHash::Sha256), "digest covers CBOR payload");
+        check(QCborValue::fromCbor(payload).toMap().value(QStringLiteral("coins")).toInteger() == 18,
+              "updated CBOR map follows header");
+        check(current.restoreBackup("autosave") && current.get("coins").toInt() == 17
+              && bytes(path) == legacy && bytes(path + ".bak") == legacy, "restore exact original frame");
+    }
     qInfo()<<"PASS:"<<count<<"save assertions";
 }
 #include "test_save_safety.moc"

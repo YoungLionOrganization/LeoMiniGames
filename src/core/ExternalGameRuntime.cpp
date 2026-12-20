@@ -22,6 +22,7 @@
 #include "GameSave.h"
 #include "GameNetworkBudget.h"
 #include <QQmlComponent>
+#include <QQmlIncubator>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -31,6 +32,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+#include <QDeadlineTimer>
 #include <functional>
 #include <utility>
 
@@ -92,9 +94,55 @@ private:
     const std::shared_ptr<GameNetworkBudget> m_budget = std::make_shared<GameNetworkBudget>();
 };
 
+class GameRootIncubator final : public QObject, public QQmlIncubator
+{
+public:
+    explicit GameRootIncubator(QObject *owner) : QObject(owner), QQmlIncubator(Asynchronous) {}
+    std::function<void(QObject *)> attach;
+    std::function<void()> complete;
+private:
+    void setInitialState(QObject *root) override { attach(root); }
+    void statusChanged(Status status) override
+    {
+        if (status == Ready || status == Error)
+            QTimer::singleShot(0, this, complete);
+    }
+};
+
+// Each external engine has its own controller. Work is cooperative: a single
+// constructor or JavaScript callback can still take longer than one slice.
+class GameIncubationController final : public QObject, public QQmlIncubationController
+{
+public:
+    explicit GameIncubationController(QQmlEngine *engine) : QObject(engine)
+    {
+        connect(&m_timer, &QTimer::timeout, this, [this] { incubateFor(2); });
+        engine->setIncubationController(this);
+    }
+    QPointer<GameRootIncubator> pendingRoot;
+    void cancelRoot() { if (pendingRoot) pendingRoot->clear(); }
+    void stop() { m_retired = true; m_timer.stop(); }
+private:
+    void incubatingObjectCountChanged(int count) override
+    {
+        if (!count || m_retired) m_timer.stop();
+        else if (!m_timer.isActive()) m_timer.start(1);
+    }
+    QTimer m_timer;
+    bool m_retired = false;
+};
+
+static QString loadErrors(const QList<QQmlError> &errors)
+{
+    QStringList messages;
+    for (const auto &error : errors) messages << error.toString();
+    return messages.isEmpty() ? QStringLiteral("External game component is not ready.") : messages.join(QLatin1Char('\n'));
+}
+
 struct ExternalGameRuntime::Impl
 {
     QQmlEngine *engine = nullptr;
+    QPointer<GameIncubationController> incubation;
     QHash<QObject *, QObject *> sessions;
     QList<std::function<void()>> retirements;
 
@@ -121,14 +169,24 @@ struct ExternalGameRuntime::Impl
 ExternalGameRuntime::ExternalGameRuntime(PluginDiagnostics*d,QObject*p):QObject(p),m_impl(std::make_unique<Impl>()),m_diagnostics(d){}
 ExternalGameRuntime::~ExternalGameRuntime(){
     m_impl->destroying=true;unload();
+    // A previous unload may still be waiting for the next event loop turn.
+    for (auto *engine : findChildren<QQmlEngine *>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (auto *controller = dynamic_cast<GameIncubationController *>(engine->incubationController()))
+            controller->cancelRoot();
+    }
     qDeleteAll(findChildren<QQuickItem *>(QString(),Qt::FindDirectChildrenOnly));
     qDeleteAll(findChildren<QQmlEngine *>(QString(),Qt::FindDirectChildrenOnly));
 }
-QObject *ExternalGameRuntime::item()const{return m_item.data();} QString ExternalGameRuntime::status()const{return m_status;} QString ExternalGameRuntime::lastError()const{return m_error;}
+QObject *ExternalGameRuntime::item()const{return m_status == QStringLiteral("ready") ? m_item.data() : nullptr;} QString ExternalGameRuntime::status()const{return m_status;} QString ExternalGameRuntime::lastError()const{return m_error;}
 void ExternalGameRuntime::setServices(const QHash<QString,QObject*>&services){m_services=services;}
 void ExternalGameRuntime::unload()
 {
     const quint64 generation=++m_impl->generation;
+    const auto oldController = m_impl->incubation;
+    if (m_impl->incubation) {
+        m_impl->incubation->stop();
+        m_impl->incubation.clear();
+    }
     for (const auto &retire : std::as_const(m_impl->retirements))
         retire();
     m_impl->retirements.clear();
@@ -148,7 +206,8 @@ void ExternalGameRuntime::unload()
     if (oldItem) { oldItem->setVisible(false); oldItem->setParentItem(nullptr); }
     // A legacy close call can arrive from inside the engine being closed.
     // Retire its objects after that JavaScript invocation returns.
-    QTimer::singleShot(0, this, [oldItem, oldEngine, oldFactory] {
+    QTimer::singleShot(0, this, [oldItem, oldEngine, oldFactory, oldController] {
+        if (oldController) oldController->cancelRoot();
         delete oldItem.data();
         delete oldEngine.data();
         // Captured factory survives until the retired engine has been destroyed.
@@ -157,23 +216,40 @@ void ExternalGameRuntime::unload()
 }
 bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const QString &gameId,bool allowHttpsNetwork)
 {
+    return startLoad(parentItem, source, gameId, allowHttpsNetwork, -1);
+}
+
+void ExternalGameRuntime::loadAsync(QQuickItem *parentItem, const QUrl &source, const QString &gameId,
+                                    bool allowHttpsNetwork, int preparationMs)
+{
+    startLoad(parentItem, source, gameId, allowHttpsNetwork, qMax(0, preparationMs));
+}
+
+bool ExternalGameRuntime::failLoad(quint64 generation, const QUrl &source, const QString &message)
+{
+    if (generation != m_impl->generation) return false;
+    const quint64 retired = generation + 1;
+    unload();
+    if (retired != m_impl->generation) return false;
+    m_status = QStringLiteral("error");
+    m_error = message;
+    if (m_diagnostics) m_diagnostics->log(QStringLiteral("error"), message, source.toString(), 0);
+    if (retired != m_impl->generation) return false;
+    emit changed();
+    if (retired == m_impl->generation) emit failed(message);
+    return false;
+}
+
+bool ExternalGameRuntime::startLoad(QQuickItem *parentItem, const QUrl &source, const QString &gameId,
+                                    bool allowHttpsNetwork, int preparationMs)
+{
     if(m_impl->destroying)return false;
+    const QDeadlineTimer deadline(preparationMs, Qt::PreciseTimer);
     QPointer<QQuickItem> parent=parentItem;
     const quint64 generation=m_impl->generation+1;
     unload();
     if(generation!=m_impl->generation)return false;
-    const auto fail=[this,generation,&source](const QString &message) {
-        if(generation!=m_impl->generation)return false;
-        const quint64 retired=generation+1;
-        unload();
-        if(retired!=m_impl->generation)return false;
-        m_status=QStringLiteral("error");m_error=message;
-        if(m_diagnostics)m_diagnostics->log(QStringLiteral("error"),message,source.toString(),0);
-        if(retired!=m_impl->generation)return false;
-        emit changed();
-        if(retired==m_impl->generation)emit failed(message);
-        return false;
-    };
+    const auto fail = [&](const QString &message) { return failLoad(generation, source, message); };
     if(!parent||!source.isValid()||source.isEmpty())return fail(QStringLiteral("Invalid external game parent or source URL."));
     if(source.scheme().compare(QStringLiteral("qrc"),Qt::CaseInsensitive)!=0)
         return fail(QStringLiteral("External games must load from validated qrc:/ resources."));
@@ -243,15 +319,71 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
         context->setContextProperty(it.key(), service);
     }
     context->setContextProperty(QStringLiteral("ExternalGameId"), gameId);
-    QQmlComponent component(m_impl->engine,source,QQmlComponent::PreferSynchronous);
-    const auto componentError=[&component] {
-        QStringList errors;for(const QQmlError &error:component.errors())errors<<error.toString();
-        return errors.isEmpty()?QStringLiteral("External game component is not ready."):errors.join(QLatin1Char('\n'));
+
+    if (preparationMs < 0) {
+        QQmlComponent component(m_impl->engine, source, QQmlComponent::PreferSynchronous);
+        return createRoot(component, parent, generation);
+    }
+
+    // Even a cached component must yield to the host before running game code.
+    auto *component = new QQmlComponent(m_impl->engine, m_impl->engine);
+    auto *timeout = new QTimer(component);
+    timeout->setSingleShot(true);
+    timeout->setTimerType(Qt::PreciseTimer);
+    const auto expired = [this, generation, source] {
+        failLoad(generation, source, tr("Game preparation timed out."));
     };
+    connect(timeout, &QTimer::timeout, component, expired);
+    timeout->start(int(deadline.remainingTime()));
+    const auto finish = [this, component, timeout, generation, parent, deadline, expired] {
+        if (generation != m_impl->generation || !timeout->isActive() || component->isLoading()) return;
+        if (deadline.hasExpired()) return expired();
+        const auto fail = [this, generation, component](const QString &message) {
+            failLoad(generation, component->url(), message);
+        };
+        if (!parent) return fail(QStringLiteral("External game parent was destroyed during loading."));
+        if (!component->isReady()) return fail(loadErrors(component->errors()));
+
+        m_impl->incubation = new GameIncubationController(m_impl->engine);
+        auto *job = new GameRootIncubator(component);
+        m_impl->incubation->pendingRoot = job;
+        job->attach = [this, parent, generation](QObject *root) {
+            if (!parent || generation != m_impl->generation) return;
+            if (auto *item = qobject_cast<QQuickItem *>(root))
+                attachRoot(item, parent, generation);
+        };
+        job->complete = [this, generation, parent, component, timeout, job, expired, deadline, fail] {
+            if (generation != m_impl->generation) return;
+            timeout->stop();
+            if (deadline.hasExpired()) return expired();
+            if (job->isError()) return fail(loadErrors(job->errors()));
+            if (!parent) return fail(QStringLiteral("External game parent was destroyed during loading."));
+            if (!m_item || job->object() != m_item) {
+                if (job->object()) job->object()->deleteLater();
+                return fail(QStringLiteral("External game root must be a QQuickItem."));
+            }
+            m_impl->incubation->pendingRoot.clear();
+            component->deleteLater();
+            publishRoot(m_item, generation);
+        };
+        component->create(*job, m_impl->engine->rootContext());
+    };
+    component->loadUrl(source, QQmlComponent::Asynchronous);
+    if (component->isLoading())
+        connect(component, &QQmlComponent::statusChanged, component, finish, Qt::QueuedConnection);
+    else
+        QTimer::singleShot(0, component, finish);
+    return true;
+}
+
+bool ExternalGameRuntime::createRoot(QQmlComponent &component, QPointer<QQuickItem> parent, quint64 generation)
+{
+    const auto fail = [&](const QString &message) { return failLoad(generation, component.url(), message); };
+    const auto componentError = [&component] { return loadErrors(component.errors()); };
     if(generation!=m_impl->generation)return false;
     if(!parent)return fail(QStringLiteral("External game parent was destroyed during loading."));
     if(!component.isReady())return fail(componentError());
-    QPointer<QObject> object=component.beginCreate(context);
+    QPointer<QObject> object=component.beginCreate(m_impl->engine->rootContext());
     if(generation!=m_impl->generation) {
         component.completeCreate();if(object)object->deleteLater();return false;
     }
@@ -264,6 +396,17 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
         component.completeCreate();delete object.data();
         return fail(component.isError()?componentError():QStringLiteral("External game root must be a QQuickItem."));
     }
+    attachRoot(quick, parent, generation);
+    component.completeCreate();
+    if(generation!=m_impl->generation)return false;
+    if(!parent)return fail(QStringLiteral("External game parent was destroyed during loading."));
+    if(component.isError())return fail(componentError());
+    return publishRoot(quick, generation);
+}
+
+void ExternalGameRuntime::attachRoot(QQuickItem *quick, QQuickItem *parentItem, quint64 generation)
+{
+    QPointer<QQuickItem> parent = parentItem;
     const QSizeF parentSize(parent->width(),parent->height());
     QQmlEngine::setObjectOwnership(quick,QQmlEngine::CppOwnership);quick->setParent(this);
     m_item=quick;
@@ -272,11 +415,11 @@ bool ExternalGameRuntime::load(QQuickItem *parentItem,const QUrl &source,const Q
     quick->setParentItem(parent);
     if(generation==m_impl->generation)quick->setWidth(parentSize.width());
     if(generation==m_impl->generation)quick->setHeight(parentSize.height());
-    component.completeCreate();
-    if(generation!=m_impl->generation)return false;
-    if(!parent)return fail(QStringLiteral("External game parent was destroyed during loading."));
-    if(component.isError())return fail(componentError());
-    if(m_item!=quick)return false;
+}
+
+bool ExternalGameRuntime::publishRoot(QQuickItem *quick, quint64 generation)
+{
+    if(generation!=m_impl->generation||m_item!=quick)return false;
     m_status=QStringLiteral("ready");m_error.clear();emit changed();
     if(generation!=m_impl->generation||m_item!=quick)return false;
     emit loaded(quick);

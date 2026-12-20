@@ -21,7 +21,9 @@ The host trusts its application data directory. Filesystem checks assume no conc
 
 A rejected value leaves the previous value in place and sets `lastError`. Check this before saving. Existing files remain readable. Remove oversized fields or replace them with smaller values before adding data.
 
-Schema migrations are an ordered chain registered by the game. Missing migrations fail closed; an old save is not silently relabeled as a newer schema.
+Schema migrations run in order. Each callback receives the previous step's output. A missing step, exception or invalid result stops the migration before the host adopts the intermediate state or replaces a file. A retry reads the original stored schema.
+
+The same snapshot limits apply to migration results and ordinary writes. Each top-level value starts at depth zero. The outer map counts toward encoded bytes. Its entries share the node budget. An identity migration preserves nested lists and byte arrays, including at the documented limits.
 
 Migration/snapshot callbacks and completion notifications are scoped to the current game and JavaScript engine. Retiring either cancels the old request, preserving replacement memory and suppressing stale completion events. A disk commit completed before a notification remains committed to its original game.
 

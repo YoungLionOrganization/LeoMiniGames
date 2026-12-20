@@ -14,6 +14,7 @@
 #include <QVariant>
 #include <memory>
 
+class PackageDownloadQueue;
 class QNetworkAccessManager;
 class AppPaths;
 class SettingsManager;
@@ -39,7 +40,8 @@ public:
     };
     Q_ENUM(Roles)
 
-    explicit ModManager(AppPaths *paths, SettingsManager *settings, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr);
+    explicit ModManager(AppPaths *paths, SettingsManager *settings, QObject *parent = nullptr, QNetworkAccessManager *network = nullptr,
+        std::shared_ptr<PackageDownloadQueue> queue = {});
     ~ModManager() override;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
