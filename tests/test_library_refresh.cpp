@@ -66,6 +66,18 @@ int main(int argc, char **argv)
     check(1);
     games.setQuery("fixture");
     check(2);
+    const auto localEntry = games.entryUrl(modern);
+    refresh({b});
+    check(2);
+    const int beforeDelistedInstall = network.requests;
+    mods.install(modern);
+    if (network.requests != beforeDelistedInstall)
+        qFatal("delisted package used a stale download URL");
+    if (localEntry.isEmpty() || games.entryUrl(modern) != localEntry
+        || games.versionFor(modern) != "0.7.0" || !mods.isInstalled(modern))
+        qFatal("delisting changed the mounted game");
+    refresh({a, b});
+    check(2);
     install(modern, "invalid");
     check(2);
     if (mods.data(mods.index(0, 0), ModManager::ErrorRole).toString().isEmpty()

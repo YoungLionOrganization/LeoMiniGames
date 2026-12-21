@@ -584,6 +584,7 @@ void ModManager::install(const QString &id)
         return;
 
     Entry &entry = m_entries[row];
+    if (!entry.inCatalog) return;
     if (entry.state == QStringLiteral("resolving") ||
         entry.state == QStringLiteral("downloading") ||
         entry.state == QStringLiteral("installing"))
@@ -1256,7 +1257,9 @@ void ModManager::loadInstalled()
         for (const QJsonValue &v : object.value(QStringLiteral("locales")).toArray()) entry.locales.append(v.toString());
         entry.settingsSchema = object.value(QStringLiteral("settings_schema")).toObject().toVariantMap();
         entry.updatedAt = object.value(QStringLiteral("updated_at")).toString();
-        entry.inCatalog = object.value(QStringLiteral("in_catalog")).toBool(false);
+        // The installed index has no live download ticket, URL or package size.
+        // Only a successful catalog response can offer a reinstall.
+        entry.inCatalog = false;
         entry.installed = true;
         entry.installedVersion = object.value(QStringLiteral("installed_version")).toString();
         entry.installedFile = object.value(QStringLiteral("file")).toString();
