@@ -35,11 +35,21 @@ int main(int argc, char **argv)
     mods.refresh();
     network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{row}}}).toJson());
     const auto error = [&] { return mods.data(mods.index(0, 0), ModManager::ErrorRole).toString(); };
+    const int conflictRole = mods.roleNames().key("modIdConflict", -1);
+    if (conflictRole < 0) qFatal("missing conflict state for card actions");
+    const auto conflict = [&] { return mods.data(mods.index(0, 0), conflictRole).toBool(); };
+    int notifications = 0;
+    QObject::connect(&mods, &QAbstractItemModel::dataChanged,
+                     [&](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+        if (roles.contains(conflictRole)) ++notifications;
+    });
     mods.setReservedGameIds({id});
+    if (!conflict() || notifications != 1) qFatal("reservation not published");
     const int before = network.requests;
     mods.install(id);
     if (network.requests != before || error().isEmpty()) qFatal("reserved ID reached download");
     mods.setReservedGameIds({});
+    if (conflict() || notifications != 2) qFatal("reservation not released");
     mods.install(id);
     if (network.requests != before + 1) qFatal("released ID unavailable");
     mods.setReservedGameIds({id});
@@ -50,7 +60,7 @@ int main(int argc, char **argv)
     network.last->complete(bytes);
     if (!mods.isInstalled(id)) qFatal("normal install failed");
     mods.setReservedGameIds({id});
-    if (error().isEmpty() || !mods.isInstalled(id)) qFatal("legacy conflict hidden or deleted");
+    if (!conflict() || error().isEmpty() || !mods.isInstalled(id)) qFatal("legacy conflict hidden or deleted");
     mods.uninstall(id);
     if (mods.isInstalled(id)) qFatal("cannot remove conflicting RCC");
 
@@ -62,7 +72,7 @@ int main(int argc, char **argv)
     mods.refresh();
     network.last->complete(QJsonDocument(QJsonObject{{"data", QJsonArray{collision, row}}}).toJson());
     const auto checkBuiltin = [&] {
-        if (mods.data(mods.index(0, 0), ModManager::IdRole).toString() != "xox" || error().isEmpty())
+        if (mods.data(mods.index(0, 0), ModManager::IdRole).toString() != "xox" || !conflict() || error().isEmpty())
             qFatal("catalog did not mark the colliding row before installation");
         if (games.sourceFor("xox") != "BuiltIn" || games.entryUrl("xox").isEmpty()
             || games.entryUrl("xox") != plugins.entryUrl("xox"))

@@ -202,6 +202,7 @@ QVariant ModManager::data(const QModelIndex &index, int role) const
     case InstalledVersionRole: return entry.installedVersion;
     case StateRole: return entry.state;
     case ProgressRole: return entry.progress;
+    case IdConflictRole: return m_reservedGameIds.contains(entry.id);
     case ErrorRole:
         if (m_reservedGameIds.contains(entry.id))
             return entry.installed ? tr("Game ID in use. Remove this mod from Installed.")
@@ -247,7 +248,8 @@ QHash<int, QByteArray> ModManager::roleNames() const
         {SourceAvailableRole, "modSourceAvailable"}, {PluginLevelRole, "modPluginLevel"}, {NativeRole, "modNative"},
         {ReviewedRole, "modReviewed"}, {SaveVersionRole, "modSaveVersion"}, {DefaultLocaleRole, "modDefaultLocale"},
         {LocalesRole, "modLocales"}, {SettingsSchemaRole, "modSettingsSchema"}, {UpdatedAtRole, "modUpdatedAt"},
-        {InCatalogRole, "modInCatalog"}, {UpdateAvailableRole, "modUpdateAvailable"}
+        {InCatalogRole, "modInCatalog"}, {UpdateAvailableRole, "modUpdateAvailable"},
+        {IdConflictRole, "modIdConflict"}
     };
 }
 
@@ -542,7 +544,7 @@ void ModManager::setReservedGameIds(const QSet<QString> &ids)
     if (m_reservedGameIds == ids) return;
     m_reservedGameIds = ids;
     if (!m_entries.isEmpty())
-        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ErrorRole});
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ErrorRole, IdConflictRole});
 }
 
 void ModManager::cancelDownload(const QString &id)

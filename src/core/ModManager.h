@@ -36,7 +36,7 @@ public:
         StateRole, ProgressRole, ErrorRole, MinAppVersionRole, TagsRole, PublisherStatusRole,
         PublisherVerifiedRole, PublisherVerificationRole, LicenseRole, LicenseFileRole, SourceUrlRole, SourceAvailableRole,
         PluginLevelRole, NativeRole, ReviewedRole, SaveVersionRole, DefaultLocaleRole, LocalesRole,
-        SettingsSchemaRole, UpdatedAtRole, InCatalogRole, UpdateAvailableRole
+        SettingsSchemaRole, UpdatedAtRole, InCatalogRole, UpdateAvailableRole, IdConflictRole
     };
     Q_ENUM(Roles)
 
