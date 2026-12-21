@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "core/GameLifecycle.h"
+#include "core/GameClock.h"
 #include "core/AppController.h"
 #include "core/GameSave.h"
 #include "core/AppPaths.h"
@@ -25,6 +26,36 @@ public:
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);int checks=0,failures=0;
     const auto check=[&](bool ok,const char *name){++checks;if(!ok){++failures;qCritical()<<"FAIL:"<<name;}};
+    {
+        qint64 now = 0;
+        GameClock clock(nullptr, [&] { return now; });
+        GameLifecycle lifecycle;
+        LifecycleProbe game;
+        clock.bindLifecycle(lifecycle);
+        lifecycle.attach(&game, "first");
+        lifecycle.start();
+        now += 12000000;
+        lifecycle.close();
+        now += 30000000;
+        check(clock.paused() && clock.elapsedMs() == 12, "close freezes elapsed time");
+        lifecycle.unload();
+        lifecycle.attach(&game, "second");
+        lifecycle.start();
+        check(!clock.paused() && clock.elapsedMs() == 0, "replacement starts a fresh clock");
+        now += 5000000;
+        lifecycle.unload();
+        now += 30000000;
+        check(clock.paused() && clock.elapsedMs() == 5, "direct unload freezes elapsed time");
+        lifecycle.attach(&game, "third");
+        lifecycle.start();
+        QObject::connect(&lifecycle, &GameLifecycle::unloaded, &game, [&] {
+            lifecycle.attach(&game, "replacement");
+            lifecycle.start();
+        });
+        lifecycle.unload();
+        now += 3000000;
+        check(!clock.paused() && clock.elapsedMs() == 3, "unload observer starts a live clock");
+    }
     {
         GameLifecycle lifecycle;LifecycleProbe game;
         int starts=0;QObject::connect(&lifecycle,&GameLifecycle::started,&app,[&]{++starts;});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #include "GameClock.h"
+#include "GameLifecycle.h"
 #include <QtGlobal>
 #include <cmath>
 #include <limits>
@@ -11,6 +12,14 @@ GameClock::GameClock(QObject *parent, std::function<qint64()> now)
 {
     m_timer.start();
     m_segmentStartNs = nowNs();
+}
+void GameClock::bindLifecycle(GameLifecycle &lifecycle)
+{
+    QObject::connect(&lifecycle, &GameLifecycle::started, this, &GameClock::reset);
+    QObject::connect(&lifecycle, &GameLifecycle::paused, this, &GameClock::pause);
+    QObject::connect(&lifecycle, &GameLifecycle::resumed, this, &GameClock::resume);
+    QObject::connect(&lifecycle, &GameLifecycle::closed, this, &GameClock::pause);
+    QObject::connect(&lifecycle, &GameLifecycle::unloaded, this, &GameClock::pause);
 }
 qint64 GameClock::nowNs() const { return m_nowNs ? m_nowNs() : m_timer.nsecsElapsed(); }
 void GameClock::accumulate()

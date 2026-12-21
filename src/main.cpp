@@ -161,6 +161,8 @@ int main(int argc, char *argv[])
     GameClock gameClock;
     GameViewport viewport;
     GameLifecycle lifecycle;
+    // Freeze the old clock before facade observers can start a replacement.
+    gameClock.bindLifecycle(lifecycle);
     GameLifecycleFacade lifecycleFacade(&lifecycle);
     GameI18n gameI18n;
     GameStats gameStats(&paths);
@@ -259,9 +261,6 @@ int main(int argc, char *argv[])
     QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameStats, &GameStats::resumeSession);
     QObject::connect(&lifecycle, &GameLifecycle::backgrounded, &gameStats, &GameStats::backgroundSession);
     QObject::connect(&lifecycle, &GameLifecycle::foregrounded, &gameStats, &GameStats::foregroundSession);
-    QObject::connect(&lifecycle, &GameLifecycle::started, &gameClock, &GameClock::reset);
-    QObject::connect(&lifecycle, &GameLifecycle::paused, &gameClock, &GameClock::pause);
-    QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameClock, &GameClock::resume);
     QObject::connect(&lifecycle, &GameLifecycle::paused, &gameAudio, &GameAudio::pauseAll);
     QObject::connect(&lifecycle, &GameLifecycle::resumed, &gameAudio, &GameAudio::resumeAll);
     QObject::connect(&lifecycle, &GameLifecycle::closed, &gameStats, &GameStats::endSession);

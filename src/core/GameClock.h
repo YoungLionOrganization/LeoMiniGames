@@ -4,6 +4,8 @@
 #include <QObject>
 #include <functional>
 
+class GameLifecycle;
+
 class GameClock final : public QObject
 {
     Q_OBJECT
@@ -13,6 +15,7 @@ public:
     explicit GameClock(QObject *parent = nullptr);
     // Optional monotonic nanosecond source for deterministic testing.
     GameClock(QObject *parent, std::function<qint64()> nowNs);
+    void bindLifecycle(GameLifecycle &lifecycle);
     bool paused() const;
     double timeScale() const;
     void setTimeScale(double scale);
