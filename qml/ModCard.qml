@@ -38,7 +38,7 @@ ThemeSurface {
 
     readonly property bool canCancel: modState === "resolving" || modState === "downloading"
     readonly property bool busy: canCancel || modState === "installing"
-    readonly property bool updateAvailable: modInstalled && modVersion.length > 0 && modInstalledVersion !== modVersion
+    required property bool updateAvailable
     readonly property real safeProgress: Number.isFinite(Number(modProgress)) ? Math.max(Constants.ratio0, Math.min(Constants.ratio100, Number(modProgress))) : Constants.ratio0
 
     function prettyBytes(value) {
@@ -94,7 +94,7 @@ ThemeSurface {
                     spacing: Constants.u5
                     Text { width: Math.max(Constants.u1, parent.width - modPublisherBadge.width - versionText.implicitWidth - parent.spacing * 2); text: root.modAuthor; color: root.modPublisherVerified ? Constants.accent : Constants.primaryHover; font.pixelSize: Constants.n("alias.modCard.metaFontSize"); font.bold: root.modPublisherVerified; elide: Text.ElideRight }
                     PublisherBadge { id: modPublisherBadge; width: Constants.u16; height: Constants.u16; anchors.verticalCenter: parent.verticalCenter; status: root.modPublisherStatus; verified: root.modPublisherVerified }
-                    Text { id: versionText; text: "v" + root.modVersion; color: Constants.textMuted; font.pixelSize: Constants.n("alias.modCard.metaFontSize") }
+                    Text { id: versionText; text: "v" + (root.installedView ? root.modInstalledVersion : root.modVersion); color: Constants.textMuted; font.pixelSize: Constants.n("alias.modCard.metaFontSize") }
                 }
                 Text { width: parent.width; text: root.modCategory + "  •  " + root.prettyBytes(root.modSizeBytes); color: Constants.textMuted; font.pixelSize: Constants.n("alias.modCard.detailFontSize"); elide: Text.ElideRight }
             }

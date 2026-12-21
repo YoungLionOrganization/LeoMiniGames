@@ -7,6 +7,13 @@
 #include <QJsonArray>
 
 namespace PackageCompatibility {
+inline bool isNewerVersion(const QString &candidate, const QString &installed)
+{
+    const auto available = LmgSemVer::parseSemVer(candidate);
+    const auto local = LmgSemVer::parseSemVer(installed);
+    return available.valid && local.valid && LmgSemVer::compareSemVer(available, local) > 0;
+}
+
 inline bool meetsAppMinimum(const QJsonValue &minimum)
 {
     if (minimum.isUndefined()) return true;

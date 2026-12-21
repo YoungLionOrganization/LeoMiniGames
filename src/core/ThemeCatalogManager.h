@@ -124,7 +124,6 @@ private:
     void startDownload(int row, const QUrl &url, const QString &expectedSha, qint64 expectedSize);
     void notifyInstallStateChanged();
     static bool validId(const QString &id);
-    static bool versionGreater(const QString &candidate, const QString &installed);
 
     AppPaths *m_paths = nullptr;
     SettingsManager *m_settings = nullptr;
