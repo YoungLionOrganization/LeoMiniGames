@@ -32,3 +32,5 @@ Migration/snapshot callbacks and completion notifications are scoped to the curr
 The default limit is 128 slots and 256 MiB per game. A primary and its backup share one slot. A backup alone still occupies a slot. The byte limit includes both files, headers and the peak temporary space for atomic replacement. The host can call `GameSave::setStorageLimits(maxSlots, maxBytes)` after activation. Switching games restores the defaults. Games cannot raise limits via QML.
 
 Check the result of save, slot creation and backup restoration and inspect `lastError` on failure. Exceeding quota leaves existing files intact. Older saves remain readable even above the limits. Free space by explicitly deleting unwanted slots or have the host raise the limits before retrying.
+
+If a backup uses the current schema and the restore exceeds quota, the verified active slot keeps its pending changes. Once space is available, retry the checkpoint without reloading the slot. A quota refusal never clears an existing slot protection.
