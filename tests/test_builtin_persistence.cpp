@@ -145,6 +145,21 @@ int main(int argc,char **argv) {
     check(!handCopy.restoreSnapshot(invalid),"Blackjack duplicate card rejected");
     ReactionTapGame reaction; reaction.startRound(); ReactionTapGame reactionCopy;
     check(reactionCopy.restoreSnapshot(cbor(reaction.snapshot())) && reactionCopy.state()=="idle","Reaction active timing round invalidated on reopen");
+    const QVariantMap oneRound{{"state", "result"}, {"rounds", 1}, {"lastMs", 210}, {"totalMs", 210}};
+    check(reactionCopy.restoreSnapshot(cbor(oneRound)) && reactionCopy.averageMs() == 210,
+          "Reaction single-round average equals the last time");
+    const auto previousResult = reactionCopy.snapshot();
+    invalid = oneRound;
+    invalid["totalMs"] = 211;
+    check(!reactionCopy.restoreSnapshot(cbor(invalid)) && reactionCopy.snapshot() == previousResult,
+          "Reaction rejects an impossible first-round total without replacing the result");
+    invalid["rounds"] = 2;
+    invalid["totalMs"] = 3600211;
+    check(!reactionCopy.restoreSnapshot(cbor(invalid)) && reactionCopy.snapshot() == previousResult,
+          "Reaction rejects a previous round above the time limit");
+    invalid["totalMs"] = 3600210;
+    check(reactionCopy.restoreSnapshot(cbor(invalid)) && reactionCopy.averageMs() == 1800105,
+          "Reaction accepts a previous round exactly at the time limit");
     GameSave store(&paths); store.activate("guard","1.1.0",1); store.set("builtin_state",QVariantMap{{"version",1},{"state",QVariantMap{{"board",QStringList{"invalid"}}}}});
     check(store.save(),"invalid builtin-state fixture written"); const QString path=paths.saves()+"/guard/autosave.lmgsave"; const auto original=bytes(path);
     XoxGame bad; bad.setSaveService(&store); bad.load(); bad.play(0); bad.save();
