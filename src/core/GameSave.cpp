@@ -595,6 +595,9 @@ bool GameSave::restoreBackup(const QString &slot)
     if (bak.isEmpty() || primary.isEmpty()) { setError(QStringLiteral("Invalid save slot.")); return false; }
     ReadResult backup = readFile(bak);
     if (!backup.ok) { setError(QStringLiteral("No valid backup exists.")); return false; }
+    // A quota refusal before any migration or write leaves verified progress intact.
+    const bool retryable = slot == m_currentSlot && !m_blockedSlots.contains(slot)
+                           && backup.schema == m_schemaVersion;
     m_blockedSlots.insert(slot);
     int version = backup.schema;
     const int sourceSchema = version;
@@ -607,6 +610,7 @@ bool GameSave::restoreBackup(const QString &slot)
     // a newer primary, and retain the original backup after a successful restore.
     QMutexLocker guard(&saveMutation);
     if (!withinQuota(primary, QFileInfo(bak).size(), false)) {
+        if (retryable) m_blockedSlots.remove(slot);
         setError(QStringLiteral("Save slot or storage quota exceeded."));
         return false;
     }

@@ -476,16 +476,32 @@ int main(int argc, char **argv) {
     limited.set("coins", 1);
     check(limited.save("overflow"), "create quota fixture backup");
     const QByteArray before = bytes(primary), oldBackup = bytes(primary + ".bak");
-    limited.setStorageLimits(1, before.size() + oldBackup.size() + 1);
+    limited.setStorageLimits(1, before.size() + 2 * oldBackup.size() - 1);
     limited.set("coins", 2);
     check(!limited.save("overflow") && limited.lastError().contains("quota"), "budget includes staged backup");
-    check(!limited.restoreBackup("overflow"), "budget includes staged restore");
+    check(!limited.restoreBackup("overflow") && limited.lastError().contains("quota"),
+          "reject restore one byte below peak storage");
     check(bytes(primary) == before && bytes(primary + ".bak") == oldBackup, "quota preserves both files");
     check(limited.get("coins") == 2, "quota preserves memory");
-    check(QFile::remove(primary), "leave orphan backup");
     limited.setStorageLimits(1, 4096);
+    check(limited.forceSave("overflow"), "quota failure does not block the verified active slot");
+    check(bytes(primary + ".bak") == before, "retry backs up the original primary");
+    GameSave afterQuota(&paths);
+    afterQuota.activate("other_game", "1", 1);
+    check(afterQuota.load("overflow") && afterQuota.get("coins") == 2,
+          "retry commits the pending change without reloading");
+
+    afterQuota.protectSlot("overflow", "prior load failure");
+    afterQuota.setStorageLimits(1, 1);
+    check(!afterQuota.restoreBackup("overflow") && afterQuota.lastError().contains("quota"),
+          "quota also applies to protected slot recovery");
+    afterQuota.setStorageLimits(1, 4096);
+    check(!afterQuota.forceSave("overflow"), "quota failure preserves existing protection");
+
+    check(QFile::remove(primary), "leave orphan backup");
+    limited.setStorageLimits(1, 2 * before.size());
     check(!limited.createSlot("another"), "orphan backup occupies a slot");
-    check(limited.restoreBackup("overflow"), "restore fits same slot after increasing budget");
+    check(limited.restoreBackup("overflow"), "restore fits the exact peak budget");
     std::atomic<int> created{0};
     auto create = [&](const QString &slot) {
         AppPaths local(dir.path()+"/data", dir.path()+"/cache");
