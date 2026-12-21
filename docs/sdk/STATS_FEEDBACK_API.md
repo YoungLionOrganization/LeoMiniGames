@@ -4,7 +4,7 @@ GameStats: highScore([name]), submitHighScore(score[,name]), counter(name), setC
 
 Achievements: unlock(id), isUnlocked(id), progress(id), setProgress(id,value), changed/unlocked(id). Progress is clamped to 0…1; unlock is local, idempotent and marks full progress. Manifest metadata does not define a server achievement program. Stats/achievements persist separately from GameSave, so they are not an atomic transaction with a board snapshot.
 
-Both services expose the last committed state. A failed write emits `persistenceFailed()` and keeps pending changes in memory for the current game. `submitHighScore` and `unlock` return false on failure. A successful retry emits `changed()` and announces each newly committed unlock once. Activation also emits `changed()` to refresh views.
+Both services expose the last committed state. A failed write emits `persistenceFailed()` and keeps pending changes in memory for the current game. `submitHighScore` and `unlock` return false on failure. A successful retry emits `changed()` and announces each newly committed unlock once. If a listener switches games, remaining unlock notifications from the previous activation stop. Returning to the same game reloads committed progress without replaying those notifications. Activation also emits `changed()` to refresh views.
 
 Call `retryPending()` after resolving the storage problem. It returns true when nothing remains to write. A later mutation also retries pending changes. Each call to `increment` adds a new delta, so use `retryPending()` to retry an increment. Retry before switching games or quitting because pending changes do not survive either operation. Local commits are independent of cloud services.
 
