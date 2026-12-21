@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -218,6 +219,47 @@ void PluginDiagnostics::log(const QString &level,const QString &message,const QS
     }
     if (generation == m_generation) emit diagnostic(text);
 }
-bool PluginDiagnostics::exportText(const QString &path) const{const QString local=QUrl(path).isLocalFile()?QUrl(path).toLocalFile():path;if(local.isEmpty())return false;QFile f(local);if(!f.open(QIODevice::WriteOnly|QIODevice::Truncate|QIODevice::Text))return false;QTextStream out(&f);for(const QVariant&r:m_records){const QVariantMap m=r.toMap();out<<m.value(QStringLiteral("timestamp")).toString()<<" ["<<m.value(QStringLiteral("severity")).toString()<<"] "<<m.value(QStringLiteral("file")).toString()<<':'<<m.value(QStringLiteral("line")).toInt()<<' '<<m.value(QStringLiteral("message")).toString()<<'\n';}return true;}
-bool PluginDiagnostics::exportJson(const QString &path) const{const QString local=QUrl(path).isLocalFile()?QUrl(path).toLocalFile():path;if(local.isEmpty())return false;QFile f(local);if(!f.open(QIODevice::WriteOnly|QIODevice::Truncate))return false;return f.write(QJsonDocument::fromVariant(m_records).toJson(QJsonDocument::Indented))>=0;}
+namespace {
+template<class Write>
+bool writeExport(const QString &path, QIODevice::OpenMode mode, Write write)
+{
+    const QUrl url(path);
+    const QString local = url.isLocalFile() ? url.toLocalFile() : path;
+    if (local.isEmpty()) return false;
+#ifdef Q_OS_ANDROID
+    // A document provider owns its URI and may not support sibling files.
+    if (url.scheme() == QStringLiteral("content")) {
+        QFile file(local);
+        return file.open(mode | QIODevice::Truncate) && write(file) && file.flush();
+    }
+#endif
+    QSaveFile file(local);
+    return file.open(mode) && write(file) && file.commit();
+}
+}
+
+bool PluginDiagnostics::exportText(const QString &path) const
+{
+    return writeExport(path, QIODevice::WriteOnly | QIODevice::Text, [this](QIODevice &file) {
+        QTextStream out(&file);
+        for (const auto &record : m_records) {
+            const auto fields = record.toMap();
+            out << fields.value(QStringLiteral("timestamp")).toString() << " ["
+                << fields.value(QStringLiteral("severity")).toString() << "] "
+                << fields.value(QStringLiteral("file")).toString() << ':'
+                << fields.value(QStringLiteral("line")).toInt() << ' '
+                << fields.value(QStringLiteral("message")).toString() << '\n';
+        }
+        out.flush();
+        return out.status() == QTextStream::Ok;
+    });
+}
+
+bool PluginDiagnostics::exportJson(const QString &path) const
+{
+    return writeExport(path, QIODevice::WriteOnly, [this](QIODevice &file) {
+        const auto bytes = QJsonDocument::fromVariant(m_records).toJson(QJsonDocument::Indented);
+        return file.write(bytes) == bytes.size();
+    });
+}
 void PluginDiagnostics::clear(){const bool had=!m_lastError.isEmpty()||!m_records.isEmpty();m_lastError.clear();m_records.clear();m_recordBytes=0;if(had){emit lastErrorChanged();emit recordsChanged();}}

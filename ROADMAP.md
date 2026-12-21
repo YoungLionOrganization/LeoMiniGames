@@ -97,6 +97,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 4.11 Validate lock, disk full and crash recovery — [Architecture L288–L292](ARCHITECTURE.md#L288-L292)
     - Partial evidence at 33cbe28317d4a87faa983d56b8a13ed2f113ea9a · Linux x86_64 GCC and Qt 6.8.2 · tests/test_storage_lock.cpp linked with src/core/StorageLock.cpp, GameSave.cpp and AppPaths.cpp (/tmp/test411) passed five runs. A child exited with an uncommitted QSaveFile and a held lock. The next owner recovered the profile, excluded a competing writer and reopened both committed scores. Child-only RLIMIT_FSIZE faults during backup and primary writes preserved the expected bytes, then retry and restore succeeded. Other platforms and every rename boundary remain unverified.
   - [ ] 4.12 Separate saves, settings and credentials — [Architecture L294–L298](ARCHITECTURE.md#L294-L298)
+    - Partial evidence · Preserve local diagnostic reports on failed replacement — `428cb1077369dd170d6f7795d91d89a75e701987` · src/core/PluginDiagnostics.cpp · Debian 13 / Qt 6.8.2 · direct g++ build of tests/test_runtime_platform.cpp (offscreen) passed. A zero file size limit preserved both reports. Retry exported only the active session. Android providers unverified.
 
 ### 5. Package installation and RCC safety (P0)
 

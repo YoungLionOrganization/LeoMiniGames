@@ -8,6 +8,11 @@
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QDebug>
+#include <QUrl>
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 int main(int argc, char **argv)
 {
@@ -45,6 +50,36 @@ int main(int argc, char **argv)
         const auto bytes=input.readAll();
         if (!check(!bytes.contains("token-secret") && !bytes.contains("quoted-secret")
                 && !bytes.contains("query-secret"), "exports contain no fixture secrets")) return 7;
+    }
+    const auto read = [](const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    };
+    const auto previousJson = read(jsonPath);
+    const auto previousText = read(textPath);
+    if (previousJson.isEmpty() || previousText.isEmpty()) return 11;
+    diagnostics.activate("another", "1.0", "ExternalRcc");
+    diagnostics.log("warning", "current fixture", "current.qml", 5);
+    const auto jsonUrl = QUrl::fromLocalFile(jsonPath).toString();
+    const auto textUrl = QUrl::fromLocalFile(textPath).toString();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    struct rlimit original{};
+    if (getrlimit(RLIMIT_FSIZE, &original)) return 12;
+    const struct rlimit blocked{0, original.rlim_max};
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    if (setrlimit(RLIMIT_FSIZE, &blocked)) return 13;
+    const bool jsonOk = diagnostics.exportJson(jsonUrl);
+    const bool textOk = diagnostics.exportText(textUrl);
+    if (setrlimit(RLIMIT_FSIZE, &original)) return 14;
+    std::signal(SIGXFSZ, handler);
+    if (!check(!jsonOk && !textOk, "failed output must not report success")
+        || !check(read(jsonPath) == previousJson && read(textPath) == previousText,
+                  "failed replacement keeps existing exports")) return 15;
+#endif
+    if (!diagnostics.exportJson(jsonUrl) || !diagnostics.exportText(textUrl)) return 16;
+    for (const auto &report : {read(jsonPath), read(textPath)}) {
+        if (!check(report.contains("current fixture") && !report.contains("Authorization"),
+                   "export contains only the active game")) return 17;
     }
     const QString huge(12000,QChar(0x0800));
     diagnostics.log("qml", huge, huge);
