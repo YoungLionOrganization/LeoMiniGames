@@ -55,7 +55,19 @@ bool GameStats::retryPending()
     emit changed();
     return true;
 }
-void GameStats::activate(const QString &gameId){ if(m_gameId==gameId)return; endSession(); m_gameId=gameId; load(); m_pending = m_data; emit changed(); }
+void GameStats::activate(const QString &gameId)
+{
+    if (m_gameId == gameId) return;
+    // Ending a session can synchronously activate another game via either
+    // changed or persistenceFailed, even returning to the original game ID.
+    const auto generation = ++m_generation;
+    endSession();
+    if (generation != m_generation) return;
+    m_gameId = gameId;
+    load();
+    m_pending = m_data;
+    emit changed();
+}
 qint64 GameStats::highScore() const{return highScore(QStringLiteral("default"));}
 qint64 GameStats::highScore(const QString &name) const { if(!safeMetricName(name))return 0; return m_data.value(QStringLiteral("high/%1").arg(name),0).toLongLong(); }
 bool GameStats::submitHighScore(qint64 score){return submitHighScore(score,QStringLiteral("default"));}

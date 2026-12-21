@@ -121,6 +121,25 @@ int main(int argc, char **argv) {
     check(stats.gamesPlayed()==1,"repeated session start counts once");
     check(stats.totalTimeMs()>=20,"repeated session start preserves elapsed time");
     stats.endSession();check(stats.gamesPlayed()==1,"repeated session end is idempotent");
+    GameStats handoff(&paths);
+    handoff.activate("departing");
+    handoff.startSession();
+    QObject::connect(&handoff, &GameStats::changed, &handoff, [&]{
+        handoff.activate("replacement");
+        handoff.startSession();
+    }, Qt::SingleShotConnection);
+    handoff.activate("superseded");
+    check(handoff.gameId() == "replacement" && handoff.gamesPlayed() == 1,
+          "ending a session cannot overwrite a newer activation");
+    handoff.increment("turns");
+    handoff.endSession();
+    GameStats persisted(&paths);
+    persisted.activate("replacement");
+    check(persisted.gamesPlayed() == 1 && persisted.counter("turns") == 1,
+          "new session commits to the replacement game");
+    persisted.activate("superseded");
+    check(persisted.counter("turns") == 0, "superseded game receives no turns");
+
     GameStats activeOnly(&paths); activeOnly.activate("active_time");
     QElapsedTimer wall; wall.start();
     activeOnly.startSession();
@@ -162,6 +181,17 @@ int main(int argc, char **argv) {
     QFile obstacle(blockedPath);
     check(obstacle.open(QIODevice::WriteOnly), "block both store directories");
     obstacle.close();
+    GameStats failedHandoff(&paths);
+    failedHandoff.activate("blocked");
+    failedHandoff.startSession();
+    QObject::connect(&failedHandoff, &GameStats::persistenceFailed, &failedHandoff, [&]{
+        failedHandoff.activate("fallback");
+        failedHandoff.activate("blocked");
+    }, Qt::SingleShotConnection);
+    failedHandoff.activate("superseded");
+    check(failedHandoff.gameId() == "blocked",
+          "failure callback can reactivate the original game without being superseded");
+
     GameStats scores(&paths);
     Achievements badges(&paths);
     scores.activate("blocked");
