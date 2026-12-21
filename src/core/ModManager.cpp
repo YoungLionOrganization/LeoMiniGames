@@ -341,9 +341,13 @@ void ModManager::refresh()
         setError(tr("Catalog requires a valid HTTPS API base URL."));
         return;
     }
-    setLoading(true);
-    setError(QString{});
+    // Observers can cancel synchronously. Arm the first reply before notifying them.
+    m_loading = true;
+    const bool hadError = !m_error.isEmpty();
+    m_error.clear();
     requestCatalogPage(origin, base);
+    emit loadingChanged();
+    if (hadError) emit errorChanged();
 }
 
 void ModManager::cancelRefresh()
