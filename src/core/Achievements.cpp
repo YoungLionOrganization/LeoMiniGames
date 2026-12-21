@@ -43,15 +43,25 @@ bool Achievements::retryPending()
     }
     m_data = m_pending;
     const auto unlockedIds = std::exchange(m_pendingUnlocks, QStringList());
-    const auto game = m_gameId;
+    // A synchronous listener can switch away and back to the same game.
+    const auto generation = m_generation;
     emit changed();
     for (const auto &id : unlockedIds) {
-        if (game != m_gameId || !isUnlocked(id)) break;
+        if (generation != m_generation || !isUnlocked(id)) break;
         emit unlocked(id);
     }
     return true;
 }
-void Achievements::activate(const QString &gameId){if(m_gameId==gameId)return;m_gameId=gameId;load(); m_pending = m_data; m_pendingUnlocks.clear(); emit changed();}
+void Achievements::activate(const QString &gameId)
+{
+    if (m_gameId == gameId) return;
+    ++m_generation;
+    m_gameId = gameId;
+    load();
+    m_pending = m_data;
+    m_pendingUnlocks.clear();
+    emit changed();
+}
 bool Achievements::isUnlocked(const QString &id) const{if(!safeAchievementId(id))return false;return m_data.value(QStringLiteral("u/%1").arg(id),false).toBool();}
 bool Achievements::unlock(const QString &id)
 {
