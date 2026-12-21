@@ -6,7 +6,15 @@
 #include "core/ThemeManager.h"
 #include "core/UpdateService.h"
 #include "core/PackagePaths.h"
-#include <QCoreApplication>
+#include "core/ExternalGameRuntime.h"
+#include "core/GameResources.h"
+#include "core/GameRuntime.h"
+#include "core/GameThemeFacade.h"
+#include "core/PluginDiagnostics.h"
+#include <QEventLoop>
+#include <QGuiApplication>
+#include <QQuickItem>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -16,9 +24,33 @@
 #include <QDebug>
 #include <QCryptographicHash>
 
+static void reopenInstalledGame(ModManager &mods, ThemeManager &themes, const QString &id)
+{
+    GameRuntime api;
+    GameResources resources;
+    resources.activate(id);
+    GameThemeFacade theme(&themes);
+    PluginDiagnostics diagnostics;
+    diagnostics.activate(id, mods.installedVersion(id), "ExternalRcc");
+    QQuickItem container;
+    ExternalGameRuntime runtime(&diagnostics);
+    runtime.setServices({{"GameRuntime", &api}, {"GameResources", &resources}, {"ThemeRuntime", &theme}});
+
+    QEventLoop loop;
+    QObject::connect(&runtime, &ExternalGameRuntime::loaded, &loop, &QEventLoop::quit);
+    QObject::connect(&runtime, &ExternalGameRuntime::failed, &loop, &QEventLoop::quit);
+    QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+    runtime.loadAsync(&container, mods.entryUrl(id), id, false);
+    if (runtime.status() == "loading") loop.exec();
+    if (!runtime.item() || !diagnostics.lastError().isEmpty())
+        qFatal("installed game failed after rejection: %s %s",
+               qPrintable(runtime.lastError()), qPrintable(diagnostics.lastError()));
+    runtime.unload();
+}
+
 int main(int argc,char **argv) {
  QTemporaryDir temp; qputenv("XDG_DATA_HOME",temp.path().toUtf8());qputenv("XDG_CONFIG_HOME",temp.path().toUtf8());
- QCoreApplication app(argc,argv);app.setOrganizationName("LMGTests");app.setApplicationName("CatalogOperations");app.setApplicationVersion("0.7.3");
+ QGuiApplication app(argc,argv);app.setOrganizationName("LMGTests");app.setApplicationName("CatalogOperations");app.setApplicationVersion("0.7.3");
  int count=0;auto check=[&](bool ok,const char *name){++count;if(!ok)qFatal("FAIL: %s",name);};
  check(argc==2,"fixtures supplied"); AppPaths paths(temp.path()+"/data",temp.path()+"/cache");SettingsManager settings(temp.filePath("settings.ini")); FakeNetwork network;
  const QString id="modern_v07_fixture";const QString folder=paths.mods()+"/"+id+"/old";QDir().mkpath(folder);
@@ -86,6 +118,7 @@ int main(int argc,char **argv) {
      check(file.open(QIODevice::ReadOnly), "read package or mounted entry");
      return file.readAll();
  };
+ ThemeManager installedThemes(&paths);
  const auto installedBytes = readBytes(package);
  const QUrl entry("qrc:/mods/modern_v07_fixture/Main.qml");
  const QString resource = ":" + entry.path();
@@ -110,12 +143,12 @@ int main(int argc,char **argv) {
      check(mods.entryUrl(id) == entry && readBytes(resource) == originalQml, "original QML still mounted");
      check(readBytes(package) == installedBytes, "installed bytes unchanged");
      check(readBytes(index.fileName()) == previousIndex, "installed index unchanged");
+     reopenInstalledGame(mods, installedThemes, id);
  }
  mods.setActiveGameId(id);mods.uninstall(id);check(mods.isInstalled(id)&&QFile::exists(package),"running package cannot uninstall");mods.setActiveGameId(QString{});
  QFile::remove(paths.mods()+"/installed.json");QDir().mkdir(paths.mods()+"/installed.json");mods.uninstall(id);check(mods.isInstalled(id)&&QFile::exists(package),"failed index removal restores package");
  QTemporaryDir outside;const QString sentinel=outside.path()+"/keep";QFile keep(sentinel);keep.open(QIODevice::WriteOnly);keep.write("protected");keep.close();
  check(QFile::link(outside.path(),paths.mods()+"/escape"),"symlink fixture");check(PackagePaths::directory(paths.mods(),"escape","key").isEmpty(),"symlink directory rejected");check(QFile::exists(sentinel),"outside sentinel preserved");
- ThemeManager installedThemes(&paths);
  FakeNetwork themesNetwork;ThemeCatalogManager themes(&paths,&settings,&installedThemes,nullptr,&themesNetwork);themes.refresh();themesNetwork.last->complete("{\"data\":[{\"id\":\"test_theme\"}]}");check(themes.count()==1,"theme catalog seed");
  themes.refresh();themesNetwork.last->complete("{\"data\":null}");check(themes.count()==1&&!themes.error().isEmpty(),"bad theme data retains model");
  for (const QByteArray &invalid : {QByteArray(R"({"data":[{"id":"replacement"},null]})"),QByteArray(R"({"data":[{"name":"missing id"}]})"),QByteArray(R"({"data":[{"id":"../invalid"}]})")}) {
