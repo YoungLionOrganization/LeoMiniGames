@@ -31,10 +31,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Install Qt host dependencies from Ubuntu
+        if: runner.os == 'Linux'
+        run: bash tools/ci/install_qt_host_deps.sh
       - name: Install Qt on the GitHub runner
         if: runner.os != 'Windows'
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
         with:
+          install-deps: false
           version: "6.12.0"
           arch: ${{ matrix.arch }}
           modules: qtmultimedia qtimageformats
