@@ -33,6 +33,7 @@ Item {
                 BronzeButton {
                     text: ""
                     iconName: "back"
+                    Accessible.name: qsTr("Back")
                     iconSize: Constants.u20
                     width: Constants.u48
                     height: Constants.u48

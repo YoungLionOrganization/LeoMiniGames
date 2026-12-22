@@ -13,6 +13,7 @@ rm -f "$OUT/catalog-blocked.txt"
 adb wait-for-device
 adb shell getprop ro.product.cpu.abilist > "$OUT/device-abis.txt"
 adb shell getprop ro.build.version.sdk > "$OUT/device-api.txt"
+sha256sum "$APK" | tee "$OUT/apk-sha256.txt"
 adb install -r "$APK"
 adb logcat -c
 adb shell am force-stop "$APP_ID"
@@ -24,6 +25,12 @@ sleep 10
 adb logcat -d > "$OUT/logcat.txt"
 adb shell pidof "$APP_ID" > "$OUT/pid.txt" || true
 python3 "$(dirname "$0")/validate_android_logcat.py" "$OUT/logcat.txt" "$OUT/pid.txt"
+
+python3 "$(dirname "$0")/android_interaction.py" "$OUT"
+adb logcat -d > "$OUT/interactive-logcat.txt"
+adb shell pidof "$APP_ID" > "$OUT/interactive-pid.txt"
+cmp "$OUT/pid.txt" "$OUT/interactive-pid.txt"
+python3 "$(dirname "$0")/validate_android_logcat.py" "$OUT/interactive-logcat.txt" "$OUT/interactive-pid.txt"
 
 # Use the actual installed Qt/OpenSSL backend, not host curl or an ELF-only test.
 launch_tls_probe() {
