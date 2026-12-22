@@ -1,5 +1,14 @@
 # LeoMiniGames · agent instructions
 
+## Current assignment and handoff
+
+Read [RULES.md](RULES.md) and [GOAL.md](GOAL.md) before selecting work. For a file-driven `/goal`, use the named outcomes to limit roadmap selection. Follow explicit owner requests independently. An idle goal authorizes no backlog work.
+
+Match each proposed patch to an existing PR or regression before starting. Verify the integrated result as well as the isolated fix.
+
+On every resume compare remote main, your working revision and existing evidence. Record the next unmet check before yielding. Preserve the goal on failure or interruption. Verify the reset on main before marking the Codex goal complete. Stop there, even if more roadmap items remain.
+
+
 ## Repository contract
 
 Preserve source-available licensing, CLA and official distribution restrictions. Keep catalog compatibility distinct from trust and installed provenance. Verify each signed candidate independently. Separate real device results from package checks. Treat HarmonyOS and pixel format proposals according to their own plans.
