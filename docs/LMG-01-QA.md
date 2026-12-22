@@ -15,6 +15,6 @@ Both Intel hosts also received HTTP 403. Track catalog availability under #17 se
 
 ### Reproduction
 
-At d27d225c32bdafbd63b6df0c7c6db384058eb12b, run the LeoMiniGames CI Android jobs on clean English AVDs. The workflow signs the inspected APK for smoke testing. Run  for each of x86, x86_64 and universal. Compare the installed input hash, API and ABI files, launch log and PID. The test taps Settings at its reported bounds, requires the app's Back control, then checks PID continuity and crash logs before the separate TLS launch. Inspect library.xml and settings.xml on failure. Strict HTTP and release checks remain enabled.
+At d27d225c32bdafbd63b6df0c7c6db384058eb12b, run the LeoMiniGames CI Android jobs on clean English AVDs. The workflow signs the inspected APK for smoke testing. Run `bash tools/ci/run_android_emulator_smoke.sh path/to/smoke.apk ABI` for each of x86, x86_64 and universal. Compare the installed input hash, API and ABI files, launch log and PID. The test taps Settings at its reported bounds, requires the app's Back control, then checks PID continuity and crash logs before the separate TLS launch. Inspect library.xml and settings.xml on failure. Strict HTTP and release checks remain enabled.
 
-On Debian 13 x86_64,  passed 31 tests including a simulated live but frozen app which previously passed. Qt 6.8.2 qmlcachegen compiled SettingsPage.qml. These are local checks. Emulator verification of the transition remains pending.
+On Debian 13 x86_64, `python3 tests/test_ci_scripts.py` passed 31 tests including a simulated live but frozen app which previously passed. Qt 6.8.2 qmlcachegen compiled SettingsPage.qml. These are local checks. Emulator verification of the transition remains pending.
