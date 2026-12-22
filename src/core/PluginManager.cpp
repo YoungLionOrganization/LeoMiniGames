@@ -2,6 +2,9 @@
 #include "PluginManager.h"
 #include "AppPaths.h"
 
+#include <QCoreApplication>
+#include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QDir>
 #include <QCryptographicHash>
 #include <QFile>
@@ -17,6 +20,12 @@
 PluginManager::PluginManager(AppPaths *paths, QObject *parent)
     : QAbstractListModel(parent), m_paths(paths)
 {
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    m_marker = QDir(paths->appData()).filePath(QStringLiteral("native-startup.json"));
+    const auto args = QCoreApplication::arguments();
+    m_safeMode = args.contains(QStringLiteral("--safe-mode"))
+        || (QFileInfo::exists(m_marker) && !args.contains(QStringLiteral("--retry-native-plugins")));
+#endif
     reload();
 }
 
@@ -136,6 +145,9 @@ void PluginManager::registerPlugin(QObject *object, bool builtIn, const QJsonObj
 
 void PluginManager::reload()
 {
+    if (m_loading)
+        return;
+    QScopedValueRollback<bool> loading(m_loading, true);
     beginResetModel();
     m_entries.clear();
     m_dynamicLoaders.clear();
@@ -147,6 +159,35 @@ void PluginManager::reload()
     for (QObject *pluginObject : staticPlugins)
         registerPlugin(pluginObject, true);
 
+    if (m_safeMode) {
+        addError(QStringLiteral("External native plugins disabled. See --retry-native-plugins."));
+        qWarning("External native plugins disabled for this session.");
+    } else if (!m_marker.isEmpty()) {
+        loadExternalPlugins();
+        if (m_started)
+            clearStartupMarker();
+    }
+
+    endResetModel();
+    emit errorsChanged();
+    emit countChanged();
+}
+
+void PluginManager::startupComplete()
+{
+    m_started = true;
+    if (!m_loading && !m_safeMode)
+        clearStartupMarker();
+}
+
+void PluginManager::clearStartupMarker()
+{
+    if (!m_marker.isEmpty() && QFileInfo::exists(m_marker) && !QFile::remove(m_marker))
+        qWarning("Could not clear native startup marker. Next launch will use safe mode.");
+}
+
+void PluginManager::loadExternalPlugins()
+{
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     // Level 3/native plugins are never trusted because a manifest says so.
     // They must be explicitly present in the local reviewed trust snapshot and hash-match it.
@@ -190,6 +231,17 @@ void PluginManager::reload()
                     addError(QStringLiteral("Trusted native hash mismatch: %1").arg(fileName));
                     continue;
                 }
+                // Write before entering any library code, including static constructors.
+                const auto attempt = QJsonDocument(QJsonObject{
+                    {QStringLiteral("file"), fileName}, {QStringLiteral("sha256"), expectedSha}
+                }).toJson(QJsonDocument::Compact);
+                QSaveFile marker(m_marker);
+                if (QFileInfo(m_marker).isSymLink() || !marker.open(QIODevice::WriteOnly)
+                    || marker.write(attempt) != attempt.size()
+                    || !marker.commit()) {
+                    addError(QStringLiteral("Cannot record native plugin startup. Skipping external plugins."));
+                    return;
+                }
                 auto loader = std::make_unique<QPluginLoader>(file.absoluteFilePath());
                 QObject *object = loader->instance();
                 if (!object) {
@@ -202,10 +254,6 @@ void PluginManager::reload()
         }
     }
 #endif
-
-    endResetModel();
-    emit errorsChanged();
-    emit countChanged();
 }
 
 QObject *PluginManager::createGame(const QString &id, QObject *parent)
