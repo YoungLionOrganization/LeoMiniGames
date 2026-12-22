@@ -23,5 +23,6 @@ private:
     QString path() const; void load();
     QVariantMap m_pending;
     QStringList m_pendingUnlocks;
+    quint64 m_generation = 0;
     AppPaths *m_paths=nullptr; QString m_gameId; QVariantMap m_data;
 };

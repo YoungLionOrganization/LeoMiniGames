@@ -212,6 +212,20 @@ int main(int argc, char **argv) {
     check(reopenedScores.highScore() == 25 && reopenedBadges.isUnlocked("again"),
           "successful retry survives reopening");
 #endif
+    Achievements returning(&paths);
+    returning.activate("original");
+    int staleUnlocks = 0;
+    QObject::connect(&returning, &Achievements::unlocked, [&]{ ++staleUnlocks; });
+    QObject::connect(&returning, &Achievements::changed, &returning, [&]{
+        returning.activate("other");
+        returning.activate("original");
+    }, Qt::SingleShotConnection);
+    check(returning.unlock("first") && returning.isUnlocked("first"),
+          "committed unlock survives switching away and back");
+    check(staleUnlocks == 0, "replacement activation receives no retired unlock");
+    check(returning.unlock("second") && staleUnlocks == 1,
+          "replacement activation announces its own unlock once");
+
     qInfo()<<checks<<"game service assertions,"<<failures<<"failures";
     return failures?1:0;
 }
