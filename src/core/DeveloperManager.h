@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-LMG-SAPEL-1.0
 #pragma once
 #include <QObject>
+#include <QDeadlineTimer>
+#include <QTimer>
 #include <QVariantMap>
 #include <QUrl>
 #include <QPointer>
@@ -29,7 +31,7 @@ class DeveloperManager final : public QObject
 public:
     explicit DeveloperManager(AppPaths *paths,GameRegistry *games,PluginDiagnostics *diagnostics,QObject *parent=nullptr, QNetworkAccessManager *network=nullptr, CredentialStore *credentials=nullptr);
     ~DeveloperManager() override;
-    bool authenticated()const{return m_authenticated;} bool verifying()const{return m_verifying;} QString status()const{return m_status;} QString lastError()const{return m_error;} QVariantMap packageInfo()const{return m_packageInfo;}
+    bool authenticated() const; bool verifying()const{return m_verifying;} QString status()const{return m_status;} QString lastError()const{return m_error;} QVariantMap packageInfo()const{return m_packageInfo;}
     QVariantList deviceProfiles() const; int selectedProfile() const{return m_selectedProfile;} QString profileName() const; qreal profileWidth() const; qreal profileHeight() const; qreal profileSafeTop() const; qreal profileSafeBottom() const;
     Q_INVOKABLE void openDeveloperPortal();
     Q_INVOKABLE void selectDeviceProfile(int index);
@@ -54,6 +56,9 @@ private:
     AppPaths *m_paths=nullptr; GameRegistry *m_games=nullptr; PluginDiagnostics *m_diagnostics=nullptr; QNetworkAccessManager *m_network=nullptr;
     CredentialStore *m_credentials = nullptr;
     QPointer<QNetworkReply> m_authReply;
+    QDeadlineTimer m_sessionDeadline;
+    qint64 m_expiresAt = 0;
+    QTimer m_expiryTimer;
     quint64 m_authGeneration = 0;
     bool m_hasSavedKey = false;
     bool m_useCredentialStore = true;

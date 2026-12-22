@@ -5,7 +5,7 @@
 #include <QScopeGuard>
 #include "NetworkSafety.h"
 #include <qtkeychain/keychain.h>
-#include <QTimer>
+#include <QDateTime>
 #include <QUuid>
 #include <QSslSocket>
 #include "AppPaths.h"
@@ -61,9 +61,26 @@ DeveloperManager::DeveloperManager(AppPaths *paths, GameRegistry *games, PluginD
       m_network(network ? network : new QNetworkAccessManager(this)), m_useCredentialStore(network == nullptr || credentials != nullptr)
 {
     setStatus(tr("Developer Mode is locked."));
+    m_expiryTimer.setSingleShot(true);
+    m_expiryTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_expiryTimer, &QTimer::timeout, this, [this] {
+        if (!m_authenticated) return;
+        m_authenticated = false;
+        ++m_authGeneration;
+        m_verifying = false;
+        setStatus(tr("Developer Mode is locked."));
+    });
     // Injected transports are for isolated tests and must not touch real credentials.
     m_credentials = credentials ? credentials : new SystemCredentialStore(this);
     if (m_useCredentialStore) QTimer::singleShot(0, this, &DeveloperManager::restoreSavedKey);
+}
+
+bool DeveloperManager::authenticated() const
+{
+    // A suspended event loop can delay timer delivery. Check both elapsed time
+    // and the absolute expiry before every privileged operation.
+    return m_authenticated && !m_sessionDeadline.hasExpired()
+        && QDateTime::currentMSecsSinceEpoch() < m_expiresAt;
 }
 
 DeveloperManager::~DeveloperManager(){m_packageCloseGuard=nullptr;clearImported();}
@@ -95,7 +112,9 @@ void DeveloperManager::finishCredentialOperation()
 
 void DeveloperManager::restoreSavedKey()
 {
-    if (!m_useCredentialStore || m_verifying || m_authenticated) return;
+    if (!m_useCredentialStore || m_verifying || authenticated()) return;
+    m_expiryTimer.stop();
+    m_authenticated = false;
     const quint64 generation = ++m_authGeneration;
     m_verifying = true; emit changed();
     enqueueCredentialOperation([this, generation] {
@@ -150,10 +169,12 @@ void DeveloperManager::verifyApiKey(const QString &apiKey, bool remember)
     const QString key = apiKey.trimmed();
     if (!safeKeyFormat(key)) { setError(tr("Invalid developer API-key format.")); return; }
     const quint64 generation = ++m_authGeneration;
+    m_expiryTimer.stop();
     m_authenticated = false;
     m_verifying = true;
     m_error.clear();
     setStatus(tr("Verifying developer account…"));
+    if (generation != m_authGeneration) return;
     QNetworkRequest req(kVerify);
     req.setRawHeader("Accept", "application/json");
     req.setRawHeader("Authorization", QByteArrayLiteral("Bearer ") + key.toUtf8());
@@ -180,26 +201,42 @@ void DeveloperManager::verifyApiKey(const QString &apiKey, bool remember)
             // Do not echo arbitrary server text or credential-bearing URLs into logs.
             setError(!QSslSocket::supportsSsl() ? tr("TLS support is unavailable. Install a build containing the TLS runtime.") :
                      tr("Developer credential verification failed (HTTP %1).").arg(http));
-            if (http == 401 || http == 403) forgetSavedKey();
+            if (generation == m_authGeneration && (http == 401 || http == 403)) forgetSavedKey();
             return;
         }
         const QJsonObject data = doc.object().value(QStringLiteral("data")).toObject();
         if (!data.value(QStringLiteral("authenticated")).toBool(false) ||
             !data.value(QStringLiteral("key")).isObject() || !data.value(QStringLiteral("developer")).isObject()) {
+            setStatus(tr("Developer Mode is locked."));
             setError(tr("Developer credential response did not match the expected API contract."));
             return;
         }
+        constexpr qint64 maxSessionMs = 15 * 60 * 1000;
+        const auto expiry = data.value(QStringLiteral("key")).toObject().value(QStringLiteral("expires_at"));
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        m_expiresAt = now + maxSessionMs;
+        if (!expiry.isUndefined() && !expiry.isNull()) {
+            const auto end = QDateTime::fromString(expiry.toString(), Qt::ISODateWithMs);
+            if (!end.isValid() || end.timeSpec() == Qt::LocalTime || end.toMSecsSinceEpoch() <= now) {
+                setStatus(tr("Developer Mode is locked."));
+                return;
+            }
+            m_expiresAt = qMin(m_expiresAt, end.toMSecsSinceEpoch());
+        }
+        const int lifetime = static_cast<int>(m_expiresAt - now);
+        m_sessionDeadline = QDeadlineTimer(lifetime, Qt::PreciseTimer);
+        m_expiryTimer.start(lifetime);
         m_authenticated = true;
         m_error.clear();
         setStatus(tr("Developer Mode active."));
-        if (remember) saveVerifiedKey(key, generation);
+        if (remember && generation == m_authGeneration && authenticated()) saveVerifiedKey(key, generation);
         emit changed();
     });
 }
 QString DeveloperManager::sha256File(const QString&p){QFile f(p);if(!f.open(QIODevice::ReadOnly))return QString();QCryptographicHash h(QCryptographicHash::Sha256);while(!f.atEnd())h.addData(f.read(1024*1024));return QString::fromLatin1(h.result().toHex());}
 bool DeveloperManager::importRcc(const QUrl &sourceFile)
 {
-    if(!m_authenticated){setError(QStringLiteral("Authenticate a developer account before importing local RCC packages."));return false;}if(!sourceFile.isLocalFile()){setError(QStringLiteral("Developer Lab accepts local RCC files only."));return false;}const QString source=sourceFile.toLocalFile();const QFileInfo info(source);if(!info.isFile()||info.size()<=0||info.size()>kMaxRccBytes){setError(QStringLiteral("RCC file is missing, empty, or exceeds 64 MiB."));return false;}
+    if(!authenticated()){setError(QStringLiteral("Authenticate a developer account before importing local RCC packages."));return false;}if(!sourceFile.isLocalFile()){setError(QStringLiteral("Developer Lab accepts local RCC files only."));return false;}const QString source=sourceFile.toLocalFile();const QFileInfo info(source);if(!info.isFile()||info.size()<=0||info.size()>kMaxRccBytes){setError(QStringLiteral("RCC file is missing, empty, or exceeds 64 MiB."));return false;}
     if (m_clearing) return false;
     const QString digest = sha256File(source);
     if (digest.size() != 64) {
@@ -244,7 +281,7 @@ bool DeveloperManager::importRcc(const QUrl &sourceFile)
     discard.dismiss();
     m_rccFile=copy;m_inspection=inspection;const QJsonObject m=inspection.manifest;QStringList locales;for(const QJsonValue&v:m.value(QStringLiteral("locales")).toArray())locales<<v.toString();QStringList capabilities;for(const QJsonValue&v:m.value(QStringLiteral("capabilities")).toArray())capabilities<<v.toString();m_packageInfo={{QStringLiteral("id"),inspection.packageId},{QStringLiteral("version"),m.value(QStringLiteral("version")).toString(QStringLiteral("dev"))},{QStringLiteral("packageFormat"),m.value(QStringLiteral("package_format")).toString(QStringLiteral("rcc-v1"))},{QStringLiteral("entry"),inspection.entryPath},{QStringLiteral("apiVersion"),m.value(QStringLiteral("api_version")).toString(QStringLiteral("legacy"))},{QStringLiteral("minApiVersion"),m.value(QStringLiteral("min_api_version")).toString()},{QStringLiteral("capabilities"),capabilities},{QStringLiteral("publisher"),m.value(QStringLiteral("publisher")).toString(m.value(QStringLiteral("author")).toString(QStringLiteral("Local developer")))},{QStringLiteral("publisherTrust"),QStringLiteral("local-unverified")},{QStringLiteral("mountMode"),inspection.legacyLayout?QStringLiteral("legacy"):QStringLiteral("canonical")},{QStringLiteral("resourceCount"),inspection.resources.size()},{QStringLiteral("locales"),locales},{QStringLiteral("defaultLocale"),m.value(QStringLiteral("default_locale")).toString(QStringLiteral("en"))},{QStringLiteral("saveVersion"),qMax(1,m.value(QStringLiteral("save_version")).toInt(1))},{QStringLiteral("nativeRequested"),m.value(QStringLiteral("native")).toBool(false)||m.value(QStringLiteral("plugin_level")).toInt(1)>=3},{QStringLiteral("nativeGranted"),false},{QStringLiteral("sha256"),digest}};m_error.clear();setStatus(QStringLiteral("Local RCC validated and mounted for this session."));emit packageChanged();return true;
 }
-bool DeveloperManager::launchImported(){if(!m_authenticated){setError(tr("Authenticate before running a local package."));return false;}if(m_rccFile.isEmpty()||!m_inspection.valid){setError(QStringLiteral("Import a valid RCC first."));return false;}emit launchRequested(m_inspection.packageId,QUrl(QStringLiteral("qrc:/mods/%1/%2").arg(m_inspection.packageId,m_inspection.entryPath)),m_packageInfo.value(QStringLiteral("version")).toString());return true;}
+bool DeveloperManager::launchImported(){if(!authenticated()){setError(tr("Authenticate before running a local package."));return false;}if(m_rccFile.isEmpty()||!m_inspection.valid){setError(QStringLiteral("Import a valid RCC first."));return false;}emit launchRequested(m_inspection.packageId,QUrl(QStringLiteral("qrc:/mods/%1/%2").arg(m_inspection.packageId,m_inspection.entryPath)),m_packageInfo.value(QStringLiteral("version")).toString());return true;}
 void DeveloperManager::setPackageCloseGuard(std::function<bool(const QString &)> guard) { m_packageCloseGuard=guard; }
 void DeveloperManager::clearImported() { retireImported(); }
 bool DeveloperManager::retireImported(bool replacing)
@@ -273,6 +310,7 @@ bool DeveloperManager::retireImported(bool replacing)
 void DeveloperManager::logout()
 {
     if (!retireImported()) return;
+    m_expiryTimer.stop();
     ++m_authGeneration; // Invalidate any pending network/keychain completion first.
     if (m_authReply) { m_authReply->abort(); m_authReply.clear(); }
     m_authenticated = false;
