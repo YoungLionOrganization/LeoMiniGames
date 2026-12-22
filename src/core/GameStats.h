@@ -40,6 +40,7 @@ private:
     void updateSessionTimer();
     void stopActiveSegment();
     AppPaths *m_paths = nullptr; QString m_gameId; QVariantMap m_data; QElapsedTimer m_session;
+    quint64 m_generation = 0;
     qint64 m_activeNs = 0;
     bool m_sessionActive = false;
     bool m_paused = false;
