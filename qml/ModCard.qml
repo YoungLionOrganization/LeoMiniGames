@@ -6,6 +6,7 @@ ThemeSurface {
     id: root
 
     required property string modId
+    required property bool modInCatalog
     required property string modName
     required property string modDescription
     required property string modAuthor
@@ -142,7 +143,7 @@ ThemeSurface {
             }
 
             BronzeButton {
-                visible: root.busy || !root.modInstalled || root.installedView || root.updateAvailable
+                visible: root.busy || (root.modInCatalog && (!root.modInstalled || root.installedView || root.updateAvailable))
                 text: root.modNative ? qsTr("TRUSTED NATIVE")
                       : root.canCancel ? qsTr("CANCEL")
                       : root.busy ? qsTr("Installing…")
