@@ -19,6 +19,45 @@ audio_capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio_capture)
 
 
+class UbuntuQtHostTests(unittest.TestCase):
+    def test_scoped_install_precedes_qt_and_keeps_jammy_defaults(self):
+        command = 'bash tools/ci/install_qt_host_deps.sh'
+        ci = (ROOT/'.github/workflows/ci.yml').read_text()
+        self.assertEqual(ci.count(command), 2)
+        linux, android = ci.split(command)[1:]
+        self.assertIn("if: startsWith(matrix.runner, 'ubuntu-24.04')", ci.split(command)[0])
+        self.assertIn("install-deps: ${{ matrix.runner == 'ubuntu-22.04' }}", linux)
+        self.assertIn('install-deps: false', android)
+        qt_next = (ROOT/'.github/workflows/qt-next.yml').read_text()
+        before, after = qt_next.split(command)
+        self.assertIn("if: runner.os == 'Linux'", before)
+        self.assertIn('install-deps: false', after)
+
+    def test_ubuntu_only_qt_packages_and_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp)/'sudo'
+            fake.write_text('#!/bin/bash\necho "$@"\n'
+                            'if [[ "${!#}" == update ]]; then exit "$UPDATE_RC"; fi\n'
+                            'exit "$INSTALL_RC"\n')
+            fake.chmod(0o755)
+            for update, install in ((100, 0), (0, 100), (0, 0)):
+                run = subprocess.run(['bash', ROOT/'tools/ci/install_qt_host_deps.sh'],
+                                     env=dict(os.environ, PATH=tmp+':'+os.environ['PATH'],
+                                              UPDATE_RC=str(update), INSTALL_RC=str(install)),
+                                     capture_output=True, text=True)
+                self.assertEqual(run.returncode, update or install, run.stderr)
+                lines = run.stdout.splitlines()
+                self.assertEqual(len(lines), 1 if update else 2)
+                for line in lines:
+                    self.assertIn('Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources', line)
+                    self.assertIn('Dir::Etc::sourceparts=-', line)
+                self.assertTrue(lines[0].endswith(' update'))
+                if not update:
+                    packages = lines[1].split(' install -y ')[1].split()
+                    self.assertEqual(len(set(packages)), 22)
+                    self.assertTrue({'libxcb-cursor0', 'libpulse-dev', 'libgl1-mesa-dev'} <= set(packages))
+
+
 class AndroidOpenSslHostTests(unittest.TestCase):
     def test_all_android_builds_use_scoped_apt(self):
         for workflow in ('ci.yml', 'build-artifacts.yml'):

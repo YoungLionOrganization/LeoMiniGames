@@ -147,6 +147,7 @@ Item {
         id: modDelegate
         Item {
             required property string modId
+            required property bool modInCatalog
             required property string modName
             required property string modDescription
             required property string modAuthor
@@ -173,6 +174,7 @@ Item {
             required property bool modNative
             width: GridView.view.cellWidth; height: GridView.view.cellHeight
             ModCard {
+                modInCatalog: parent.modInCatalog
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.rightMargin: Constants.n("alias.mods.card.rightMargin"); height: Constants.n("alias.mods.card.height")
                 modId: parent.modId; modName: parent.modName; modDescription: parent.modDescription; modAuthor: parent.modAuthor
                 modVersion: parent.modVersion; modCategory: parent.modCategory; modIcon: parent.modIcon; modIconUrl: parent.modIconUrl
@@ -194,6 +196,7 @@ Item {
         id: installedDelegate
         Item {
             required property string modId
+            required property bool modInCatalog
             required property string modName
             required property string modDescription
             required property string modAuthor
@@ -220,6 +223,7 @@ Item {
             required property bool modNative
             width: GridView.view.cellWidth; height: GridView.view.cellHeight
             ModCard {
+                modInCatalog: parent.modInCatalog
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.rightMargin: Constants.n("alias.mods.card.rightMargin"); height: Constants.n("alias.mods.card.height")
                 modId: parent.modId; modName: parent.modName; modDescription: parent.modDescription; modAuthor: parent.modAuthor
                 modVersion: parent.modVersion; modCategory: parent.modCategory; modIcon: parent.modIcon; modIconUrl: parent.modIconUrl

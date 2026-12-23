@@ -123,6 +123,9 @@ int main(int argc, char **argv)
             if (args[3] == "recover" && mods.error().isEmpty()) qFatal("missing recovery diagnostic");
             for (int i = 0; i < mods.count(); ++i) {
                 const auto row = mods.index(i, 0);
+                if (mods.data(row, ModManager::InCatalogRole).toBool()
+                    || mods.data(row, ModManager::UpdateAvailableRole).toBool())
+                    qFatal("offline index advertised an unavailable download");
                 if (mods.data(row, ModManager::PublisherVerifiedRole).toBool()
                     || mods.data(row, ModManager::NativeRole).toBool()) qFatal("trust elevated");
             }

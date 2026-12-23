@@ -8,7 +8,7 @@ Legacy minimum fields such as `id`, `name`, `version`, `entry` and optional `ico
 
 The optional `min_app_version` field in a mod manifest or a mod or theme catalog row specifies the minimum launcher version. Omit the field when there is no minimum. If supplied, use a complete version string such as `0.7.3`. A launcher at `0.7.3-rc.2` precedes `0.7.3`. Build metadata does not affect precedence. An invalid minimum blocks the download. The separate QML API fields still accept their documented API tokens.
 
-The mod and theme catalogs offer an update when both versions are valid and the catalog version has higher SemVer precedence. For example, neither `0.7.0-rc.1` nor `0.7.0+build.2` is an update to `0.7.0`. The installed mod card shows the installed version. The catalog card shows the available version.
+The mod and theme catalogs offer an update when both versions are valid and the catalog version has higher SemVer precedence. For example, neither `0.7.0-rc.1` nor `0.7.0+build.2` is an update to `0.7.0`. The installed mod card shows the installed version. The catalog card shows the available version. After an offline restart or a successful refresh that omits an installed mod, the installed card still offers Open and Remove. Reinstall and Update require the mod to appear in a successful catalog response during the current session.
 
 Typical package:
 
