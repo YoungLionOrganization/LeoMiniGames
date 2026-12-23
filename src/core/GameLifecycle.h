@@ -28,8 +28,10 @@ signals:
 private:
     bool invoke(const char *method);
     bool active() const;
+    bool dispatchSave(GameSave *checkpointStore);
     bool readyForCheckpoint(const GameSave &gameSave) const;
     quint64 m_generation = 0;
+    quint64 m_savingGeneration = 0;
     QSet<QByteArray> m_invoking;
     bool m_paused = false;
     bool m_started = false;

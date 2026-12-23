@@ -4,6 +4,7 @@
 #include <QMetaObject>
 #include <QMetaMethod>
 #include <QScopeGuard>
+#include <QScopedValueRollback>
 GameLifecycle::GameLifecycle(QObject *parent) : QObject(parent) {}
 QString GameLifecycle::gameId() const { return m_gameId; }
 bool GameLifecycle::active() const { return m_object && !m_closed && !m_invoking.contains("unload"); }
@@ -72,8 +73,19 @@ void GameLifecycle::foreground() {
     if(invoke("foreground") && generation==m_generation && active())emit foregrounded();
 }
 void GameLifecycle::save() {
-    if(!active())return; const quint64 generation=m_generation;
-    if(invoke("save") && generation==m_generation && active())emit saveRequested();
+    if (active()) dispatchSave(nullptr);
+}
+bool GameLifecycle::dispatchSave(GameSave *checkpointStore) {
+    // Keep the guard through both notifications and the disk commit. A nested
+    // close must not treat an unfinished checkpoint as durable.
+    const auto generation = m_generation;
+    if (m_savingGeneration == generation) return false;
+    const QScopedValueRollback<quint64> saving(m_savingGeneration, generation);
+    if (invoke("save") && generation == m_generation && active()) emit saveRequested();
+    if (!checkpointStore || generation != m_generation) return true;
+    GameSave &gameSave = *checkpointStore;
+    if (!readyForCheckpoint(gameSave)) return true;
+    return gameSave.forceSave();
 }
 bool GameLifecycle::readyForCheckpoint(const GameSave &gameSave) const {
     return active() && m_loadCompleted && m_startCompleted &&
@@ -86,11 +98,7 @@ bool GameLifecycle::checkpoint(GameSave &gameSave) {
     // committed by a host background/close event. Explicit SDK saves remain
     // independent of this host-owned checkpoint.
     if(!readyForCheckpoint(gameSave)) return true;
-    const quint64 generation=m_generation;
-    save();
-    // A save hook/signal may synchronously retire or replace this session.
-    if(generation!=m_generation || !readyForCheckpoint(gameSave)) return true;
-    return gameSave.forceSave();
+    return dispatchSave(&gameSave);
 }
 void GameLifecycle::close() {
     if(!m_object||m_closed)return; m_closed=true; const quint64 generation=m_generation;
