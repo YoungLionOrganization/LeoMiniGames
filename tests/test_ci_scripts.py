@@ -330,6 +330,8 @@ if 'emu kill' in args and os.environ['TEST_STUBBORN'] == '1':
     while True: time.sleep(0.1)
 if 'getprop sys.boot_completed' in args:
     print('1' if Path(os.environ['TEST_MARKER']).exists() else '0')
+elif 'getprop ro.build.version.sdk' in args:
+    print('28' if os.environ['TEST_ABI'] == 'x86' else '35')
 elif 'cmd overlay list' in args:
     sample = Path(os.environ['TEST_LOG']).read_text().count('cmd overlay list')
     print('[x] navigation.' + str(sample if os.environ['TEST_UNSTABLE'] == '1' else min(sample, 2)))
@@ -350,7 +352,7 @@ elif 'logcat -d' in args:
             env = dict(os.environ, PATH=str(bin_dir)+os.pathsep+os.environ['PATH'],
                        ANDROID_SDK_ROOT=str(tmp/'sdk'), TEST_MARKER=str(marker),
                        TEST_LOG=str(log), TEST_FAILURE='1' if failure else '0',
-                       TEST_UNSTABLE='1' if unstable else '0', TEST_FROZEN='1' if frozen else '0', TEST_STUBBORN='1' if stubborn else '0',
+                       TEST_ABI=abi, TEST_UNSTABLE='1' if unstable else '0', TEST_FROZEN='1' if frozen else '0', TEST_STUBBORN='1' if stubborn else '0',
                        LMG_AVDMANAGER=str(bin_dir/'avdmanager'),
                        TEST_AVD_FAILURE='1' if avd_failure else '0',
                        TEST_EMPTY_AVD='1' if empty_avd else '0',
@@ -371,6 +373,7 @@ elif 'logcat -d' in args:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('certificate-validated HTTPS', result.stdout)
                 self.assertIn('input tap 90 40', log)
+                self.assertEqual('cmd overlay list' in log, abi != 'x86')
                 self.assertIn('--device pixel_2', log)
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
@@ -379,7 +382,9 @@ elif 'logcat -d' in args:
     def test_wait_for_stable_android_35_overlays_before_launch(self):
         result, log, _ = self.run_wrapper(abi='universal')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertGreaterEqual(log.split('am start')[0].count('cmd overlay list'), 4)
+        after_install = log.split('adb install -r', 1)[1].split('am start', 1)[0]
+        self.assertGreaterEqual(after_install.count('cmd overlay list'), 5)
+        self.assertNotIn('cmd overlay list', log.split('adb install -r', 1)[0])
         result, log, _ = self.run_wrapper(abi='universal', unstable=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('overlays', result.stderr)

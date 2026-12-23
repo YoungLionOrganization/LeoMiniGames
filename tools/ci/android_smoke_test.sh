@@ -15,6 +15,29 @@ adb shell getprop ro.product.cpu.abilist > "$OUT/device-abis.txt"
 adb shell getprop ro.build.version.sdk > "$OUT/device-api.txt"
 sha256sum "$APK" | tee "$OUT/apk-sha256.txt"
 adb install -r "$APK"
+# API 35 may apply navigation and palette overlays to a newly installed APK
+# after adb install returns. Sampling before installation misses this window
+# and QtActivity can be recreated before its first interactive frame.
+if [[ "$(tr -d '\r' < "$OUT/device-api.txt")" == 35 ]]; then
+  previous=''
+  stable=0
+  for attempt in $(seq 1 15); do
+    current="$(timeout 5 adb shell cmd overlay list --user 0 android | tr -d '\r')"
+    printf '%s\n' "$current" > "$OUT/overlays-$attempt.txt"
+    if [[ "$current" == *'[x]'* && "$current" == "$previous" ]]; then
+      stable=$((stable + 1))
+      if (( stable >= 3 )); then break; fi
+    else
+      stable=0
+    fi
+    previous="$current"
+    sleep 2
+  done
+  if (( stable < 3 )); then
+    echo 'Android system overlays did not stabilize before launch.' >&2
+    exit 1
+  fi
+fi
 adb logcat -c
 adb shell am force-stop "$APP_ID"
 ACTIVITY="$(adb shell cmd package resolve-activity --brief "$APP_ID" | tr -d '\r' | tail -n 1)"

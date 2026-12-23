@@ -68,27 +68,4 @@ while [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/nul
   fi
   sleep 2
  done
-# A fresh API 35 image can change navigation overlays after boot_completed,
-# recreating QtActivity before the first interactive frame. Observe the system
-# before the single cold launch. Never restart an app that fails the tap test.
-if [[ "$DEVICE_ABI" == x86_64 ]]; then
-  previous=''
-  stable=0
-  for attempt in $(seq 1 15); do
-    current="$(timeout 5 adb shell cmd overlay list --user 0 android | tr -d '\r')"
-    printf '%s\n' "$current" > "$OUT/overlays-$attempt.txt"
-    if [[ "$current" == *'[x]'* && "$current" == "$previous" ]]; then
-      stable=$((stable + 1))
-      if (( stable >= 3 )); then break; fi
-    else
-      stable=0
-    fi
-    previous="$current"
-    sleep 2
-  done
-  if (( stable < 3 )); then
-    echo 'Android system overlays did not stabilize before launch.' >&2
-    exit 1
-  fi
-fi
 bash "$(dirname "$0")/android_smoke_test.sh" "$APK" "$OUT"
