@@ -45,3 +45,21 @@ Local integration only: start at 585d72d and merge in order 954d648, 6406ab9, aa
 - On c7c4680, [Debian 13 x86_64](https://github.com/YoungLionOrganization/LeoMiniGames/actions/runs/50983283826/job/157404846583) passed install and reinstall, six GUI sessions, codecs and separate PulseAudio capture (30,560 and 30,626 audible samples). Uninstall preserved user data. Repeat against the delivered revision.
 
 These local results do not establish integration on main. The joint tree also passed 33 CI script tests including simulated Ubuntu package operations (#173), 51 validate_v070 checks, source guard and documentation checks.
+
+### API 35 install timing
+
+[Run 51404809734](https://github.com/YoungLionOrganization/LeoMiniGames/actions/runs/51404809734) tested fb8dc584d2796a4f38e904f2e55e6615117326ac. Both ARM builds passed. The API 35 overlay samples were collected before installation.
+
+| APK and API | Artifact | Smoke APK SHA-256 | Interaction |
+|---|---|---|---|
+| x86 API 28 | 17695296869 | 9902a9df707b192139fd2a387c0465c5d73add991a5550b7d1daa9eed5a9caa4 | Settings to Back, PID 4709 unchanged |
+| x86_64 API 35 | 17696170538 | b1d6ff29240362744fb41b94b77d4b049860734ee4349d852dcfd208a1413ea0 | PID 3013 alive, three empty container nodes, no Settings |
+| Universal API 35 | 17693819974 | 1482435fef4c3e83e59041e1d9f0ff5686570b381818f8b4cea5679514399acd | Settings to Back, PID 2965 unchanged |
+
+On x86_64, the fourth sample already listed the navigation and dynamic palette overlays. ActivityThread still added them to the newly installed app at 18:43:51.711, after Qt started at 18:43:51.541. WindowManager reported a relaunch at 18:43:52.098. This time the universal APK interacted successfully on the same AVD configuration. All host probes and the two APK probes that reached the catalog received HTTP 503.
+
+At bbc3b1776cb951a07fbc0c33e90ec184f720ca38 the API 35 wait runs between installation and the first launch. The new ordering check first observed zero samples after installation. All 34 local CI script tests passed after the change. The device hypothesis still requires an emulator rerun. Keep the single cold launch, tap, PID, crash and catalog assertions intact.
+
+### Integrated checks on f5b71ac
+
+After merging #156 and #170 into main, direct GCC and Qt 6.8.2 builds on f5b71ac9674d563e4b2bdfacfae532a040043772 passed native startup recovery, 23 developer session checks, 70 lifecycle checks, 116 built-in persistence checks, 390 save checks, 119 game service checks and 908 external session checks. [Debian 13 x86_64 clean runtime](https://github.com/YoungLionOrganization/LeoMiniGames/actions/runs/51407867395/job/158852028939) passed six sessions and codec checks after install and reinstall, with 27,778 and 31,000 audible samples in separate PulseAudio captures. Uninstall retained user data.
