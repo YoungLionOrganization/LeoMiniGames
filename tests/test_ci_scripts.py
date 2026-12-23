@@ -245,7 +245,7 @@ if (( $(wc -l < calls) <= FAILURES )); then exit 7; fi""",
 
 
 class EmulatorWrapperTests(unittest.TestCase):
-    def run_wrapper(self, abi='x86_64', frozen=False, failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
+    def run_wrapper(self, abi='x86_64', frozen=False, unstable=False, failure=False, missing=False, avd_failure=False, empty_avd=False, stubborn=False, catalog_policy='strict', probe_log='PASS: HTTPS catalog probe; certificate validated; HTTP 200'):
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             bin_dir = tmp/'bin'
@@ -291,6 +291,9 @@ if 'emu kill' in args and os.environ['TEST_STUBBORN'] == '1':
     while True: time.sleep(0.1)
 if 'getprop sys.boot_completed' in args:
     print('1' if Path(os.environ['TEST_MARKER']).exists() else '0')
+elif 'cmd overlay list' in args:
+    sample = Path(os.environ['TEST_LOG']).read_text().count('cmd overlay list')
+    print('[x] navigation.' + str(sample if os.environ['TEST_UNSTABLE'] == '1' else min(sample, 2)))
 elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
@@ -308,7 +311,7 @@ elif 'logcat -d' in args:
             env = dict(os.environ, PATH=str(bin_dir)+os.pathsep+os.environ['PATH'],
                        ANDROID_SDK_ROOT=str(tmp/'sdk'), TEST_MARKER=str(marker),
                        TEST_LOG=str(log), TEST_FAILURE='1' if failure else '0',
-                       TEST_FROZEN='1' if frozen else '0', TEST_STUBBORN='1' if stubborn else '0',
+                       TEST_UNSTABLE='1' if unstable else '0', TEST_FROZEN='1' if frozen else '0', TEST_STUBBORN='1' if stubborn else '0',
                        LMG_AVDMANAGER=str(bin_dir/'avdmanager'),
                        TEST_AVD_FAILURE='1' if avd_failure else '0',
                        TEST_EMPTY_AVD='1' if empty_avd else '0',
@@ -333,6 +336,15 @@ elif 'logcat -d' in args:
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)
                 self.assertIn('5554', args)
                 self.assertIn('-no-snapshot', args)
+
+    def test_wait_for_stable_android_35_overlays_before_launch(self):
+        result, log, _ = self.run_wrapper(abi='universal')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertGreaterEqual(log.split('am start')[0].count('cmd overlay list'), 4)
+        result, log, _ = self.run_wrapper(abi='universal', unstable=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('overlays', result.stderr)
+        self.assertNotIn('am start', log)
 
     def test_live_but_frozen_ui_fails_before_catalog(self):
         result, log, _ = self.run_wrapper(frozen=True)
