@@ -88,8 +88,17 @@ bool ReactionTapGame::restoreSnapshot(const QVariantMap &state) {
     const QVariant totalValue=state.value("totalMs");
     if (totalValue.metaType().id()!=QMetaType::LongLong && totalValue.metaType().id()!=QMetaType::Int) return false;
     const qint64 total=totalValue.toLongLong(&ok); const QString status=state.value("state").toString();
-    if (!BuiltinState::integer(state,"lastMs",0,3600000,last) || !BuiltinState::integer(state,"rounds",0,BuiltinState::maxCounter(),rounds) || !ok || total<last || total>qint64(rounds)*3600000 || (rounds==0 && (last!=0 || total!=0)) || (status!="idle" && status!="result" && status!="false_start")) return false;
-    if (status=="result" && rounds==0) return false;
+    constexpr int maxRoundMs = 3600000;
+    if (!BuiltinState::integer(state, "lastMs", 0, maxRoundMs, last)
+        || !BuiltinState::integer(state, "rounds", 0, BuiltinState::maxCounter(), rounds)
+        || !ok || total < last
+        || (status != "idle" && status != "result" && status != "false_start"))
+        return false;
+    if (rounds == 0) {
+        if (last != 0 || total != 0 || status == "result") return false;
+    } else if (total - last > qint64(rounds - 1) * maxRoundMs) {
+        return false;
+    }
     m_waitTimer.stop(); m_elapsed.invalidate(); m_elapsedBeforePause=0; m_state=status; m_lastMs=last; m_rounds=rounds; m_totalMs=total;
     emit stateChanged(); emit statsChanged(); return true;
 }
