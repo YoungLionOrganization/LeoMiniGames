@@ -196,6 +196,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 10.4 Separate game mixer from global settings — [#56](https://github.com/YoungLionOrganization/LeoMiniGames/issues/56) — [Architecture L709–L715](ARCHITECTURE.md#L709-L715)
   - [ ] 10.5 Preserve audio/haptic lifecycle and cache identity — [Architecture L717–L721](ARCHITECTURE.md#L717-L721)
   - [ ] 10.6 Benchmark startup, memory and frame time — [Architecture L723–L727](ARCHITECTURE.md#L723-L727)
+    - Partial evidence at 9d39cdee557e5421f616b962183736a72fbbf10a · tests/test_audio.cpp with tests/fixtures/audio/audio.qrc. On Debian 13 x86_64, GCC, Qt Multimedia 6.8.2 and FFmpeg, the direct build passed 46 assertions offscreen without a sink and in five runs with a private PulseAudio null sink. After pausing test_audio and closing the session, the old clip was destroyed and next_audio decoded PCM from its own relative music URL. No physical speaker or route change tested.
   - [ ] 10.7 Adopt adaptive resource lifetime policies — [Architecture L729–L733](ARCHITECTURE.md#L729-L733)
 
 ### 11. Localization and developer SDK quality (P1)
