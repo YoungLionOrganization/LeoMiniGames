@@ -162,6 +162,7 @@ Item {
             required property bool modUpdateAvailable
             required property string modState
             required property real modProgress
+            required property bool modIdConflict
             required property string modError
             required property string modMinAppVersion
             required property string modPublisherStatus
@@ -180,6 +181,7 @@ Item {
                 modVersion: parent.modVersion; modCategory: parent.modCategory; modIcon: parent.modIcon; modIconUrl: parent.modIconUrl
                 modSizeBytes: parent.modSizeBytes; modDownloads: parent.modDownloads; modInstalled: parent.modInstalled; modInstalledVersion: parent.modInstalledVersion
                 updateAvailable: parent.modUpdateAvailable
+                modIdConflict: parent.modIdConflict
                 modState: parent.modState; modProgress: parent.modProgress; modError: parent.modError; modMinAppVersion: parent.modMinAppVersion
                 modPublisherStatus: parent.modPublisherStatus; modPublisherVerified: parent.modPublisherVerified; modLicense: parent.modLicense
                 modSourceUrl: parent.modSourceUrl; modSourceAvailable: parent.modSourceAvailable; modPluginLevel: parent.modPluginLevel; modReviewed: parent.modReviewed; modNative: parent.modNative
@@ -211,6 +213,7 @@ Item {
             required property bool modUpdateAvailable
             required property string modState
             required property real modProgress
+            required property bool modIdConflict
             required property string modError
             required property string modMinAppVersion
             required property string modPublisherStatus
@@ -229,6 +232,7 @@ Item {
                 modVersion: parent.modVersion; modCategory: parent.modCategory; modIcon: parent.modIcon; modIconUrl: parent.modIconUrl
                 modSizeBytes: parent.modSizeBytes; modDownloads: parent.modDownloads; modInstalled: parent.modInstalled; modInstalledVersion: parent.modInstalledVersion
                 updateAvailable: parent.modUpdateAvailable
+                modIdConflict: parent.modIdConflict
                 modState: parent.modState; modProgress: parent.modProgress; modError: parent.modError; modMinAppVersion: parent.modMinAppVersion
                 modPublisherStatus: parent.modPublisherStatus; modPublisherVerified: parent.modPublisherVerified; modLicense: parent.modLicense
                 modSourceUrl: parent.modSourceUrl; modSourceAvailable: parent.modSourceAvailable; modPluginLevel: parent.modPluginLevel; modReviewed: parent.modReviewed; modNative: parent.modNative

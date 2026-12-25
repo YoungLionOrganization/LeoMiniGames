@@ -20,6 +20,7 @@ ThemeSurface {
     required property string modInstalledVersion
     required property string modState
     required property real modProgress
+    required property bool modIdConflict
     required property string modError
     required property string modMinAppVersion
     required property string modPublisherStatus
@@ -138,7 +139,7 @@ ThemeSurface {
             BronzeButton {
                 visible: root.installedView && root.modInstalled
                 text: qsTr("OPEN")
-                width: Constants.n("alias.modCard.openWidth"); height: Constants.n("alias.modCard.actionHeight"); enabled: !root.busy
+                width: Constants.n("alias.modCard.openWidth"); height: Constants.n("alias.modCard.actionHeight"); enabled: !root.busy && !root.modIdConflict
                 onClicked: root.launchRequested(root.modId)
             }
 
@@ -152,7 +153,7 @@ ThemeSurface {
                       : qsTr("INSTALL")
                 width: root.installedView ? Constants.n("alias.modCard.actionWidthInstalled") : Constants.n("alias.modCard.actionWidthCatalog")
                 height: Constants.n("alias.modCard.actionHeight")
-                enabled: !root.modNative && (!root.busy || root.canCancel)
+                enabled: !root.modNative && (root.canCancel || (!root.busy && !root.modIdConflict))
                 onClicked: {
                     if (root.canCancel) root.cancelRequested(root.modId)
                     else root.installRequested(root.modId)
