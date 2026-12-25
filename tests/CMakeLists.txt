@@ -350,6 +350,10 @@ target_compile_definitions(test_virtual_joystick PRIVATE LMG_JOYSTICK_SOURCE="${
 add_test(NAME virtual_joystick_ownership COMMAND test_virtual_joystick)
 set_tests_properties(virtual_joystick_ownership PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
 
+add_executable(test_viewport_insets test_viewport_insets.cpp)
+target_link_libraries(test_viewport_insets PRIVATE lmg_core)
+add_test(NAME viewport_insets COMMAND test_viewport_insets)
+
 get_target_property(lmg_qt_core_type Qt6::Core TYPE)
 if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN AND lmg_qt_core_type STREQUAL "SHARED_LIBRARY")
     add_library(native_startup_fixture MODULE native_startup_fixture.cpp)
