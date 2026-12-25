@@ -163,6 +163,7 @@ Cross-dependencies: 2 precedes 7 and signed package decisions; 3 precedes sessio
   - [ ] 8.1 Preserve theme contract and one active theme — [Architecture L528–L530](ARCHITECTURE.md#L528-L530)
     - [x] 8.1.1 Document data-only themes, one active theme and semantic aliases — baseline: docs/THEMING.md defines data-only, one-active and semantic aliases — [Architecture L532–L536](ARCHITECTURE.md#L532-L536)
     - [ ] 8.1.2 Verify preserve theme contract and one active theme against current source — [Architecture L538–L540](ARCHITECTURE.md#L538-L540)
+      - Partial evidence at 062b04871efa01c93ae93343e123606a4f77a1c4 · Debian 13 x86_64, GCC and Qt 6.8.2. Direct tests/test_theme_package.cpp build passed 66 assertions using generated RCC fixtures and isolated INI settings. Recreating ThemeManager restored the selected package. After corrupting its unmounted RCC, a new manager rejected reactivation and reported only the built-in theme active with valid geometry and color. No physical UI claim.
   - [ ] 8.2 Cache resolved tokens by revision — [#72](https://github.com/YoungLionOrganization/LeoMiniGames/issues/72) — [Architecture L543–L549](ARCHITECTURE.md#L543-L549)
   - [ ] 8.3 Validate essential typed overrides — [#73](https://github.com/YoungLionOrganization/LeoMiniGames/issues/73) — [Architecture L551–L557](ARCHITECTURE.md#L551-L557)
   - [ ] 8.4 Validate nested surface structures — [#74](https://github.com/YoungLionOrganization/LeoMiniGames/issues/74) — [Architecture L559–L565](ARCHITECTURE.md#L559-L565)
