@@ -3,4 +3,7 @@
 <file alias="tone.ogg">tone.ogg</file>
 <file alias="fallback.wav">tone.ogg</file>
 <file alias="click.wav">../../../resources/sfx/click.wav</file>
+</qresource>
+<qresource prefix="/mods/next_audio">
+<file alias="next.ogg">tone.ogg</file>
 </qresource></RCC>

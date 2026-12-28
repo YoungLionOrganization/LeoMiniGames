@@ -102,6 +102,28 @@ int main(int argc, char **argv)
     check(backgroundMusic&&backgroundMusic->paused()&&backgroundMusic->pendingPlay(),"music requested while paused waits for foreground");
     modern.resumeAll();check(!backgroundMusic->paused(),"background music request resumes through host");
     modern.activate("",false);check(modern.findChildren<AudioClip *>(QString(),Qt::FindDirectChildrenOnly).isEmpty(),"session close releases music");
+    // Switch while paused. Only the new game's decoder feeds this output.
+    modern.activate("test_audio",true);
+    modern.playMusic(QUrl("tone.ogg"));
+    QPointer<AudioClip> previous=modern.findChild<AudioClip *>();
+    check(previous,"first game owns music before switch");
+    modern.pauseAll();
+    modern.activate("",false);
+    modern.activate("next_audio",true);
+    check(!previous,"switch releases the previous game's paused music");
+    modern.playMusic(QUrl("next.ogg"));
+    auto *nextPlayer=modern.findChild<QMediaPlayer *>();
+    check(nextPlayer,"second game resolves its own relative music URL");
+    {
+        // Qt 6.8 can access the player during buffer output destruction.
+        qint64 nextBytes=0;
+        QAudioBufferOutput nextOutput;
+        QObject::connect(&nextOutput,&QAudioBufferOutput::audioBufferReceived,&nextOutput,
+                         [&](const QAudioBuffer &buffer){nextBytes+=buffer.byteCount();});
+        nextPlayer->setAudioBufferOutput(&nextOutput);
+        check(wait([&]{return nextBytes>0;}),"second game decodes PCM after a paused session");
+    }
+    modern.activate("",false);
     const auto cancelFailedMusic=QObject::connect(&modern,&GameAudio::audioError,&app,[&]{modern.stopMusic();});
     qInfo()<<"Checking music cancellation from synchronous audio error";
     modern.playMusic(QUrl("qrc:/mods/test_audio/missing.ogg"));
