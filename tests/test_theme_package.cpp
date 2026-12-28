@@ -7,6 +7,7 @@
 #include "core/AppPaths.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
+#include <QSettings>
 #include <QFile>
 #include <QDir>
 #include <QCryptographicHash>
@@ -15,6 +16,8 @@
 int main(int argc,char **argv) {
  QTemporaryDir data;qputenv("XDG_DATA_HOME",data.path().toUtf8());QCoreApplication app(argc,argv);app.setOrganizationName("LMGTests");app.setApplicationName("ThemePackage");
  int count=0;auto check=[&](bool ok,const char *name){++count;if(!ok)qFatal("FAIL: %s",name);};check(argc==2,"fixtures supplied");
+ QSettings::setDefaultFormat(QSettings::IniFormat);
+ QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,data.path());
  AppPaths paths(data.path()+"/data",data.path()+"/cache");ThemeManager themes(&paths);const QString source=QString::fromLocal8Bit(argv[1])+"/valid.rcc";
  check(themes.number("metric.duration.fast")==110,"duration is milliseconds rather than a substring ratio");
  check(themes.number("alias.motion.standard.duration")==180,"aliased animation duration retains milliseconds");
@@ -115,9 +118,34 @@ int main(int argc,char **argv) {
    check(legacy.installedVersion("test_theme")=="1.0.0","legacy directory still discovered");
    check(legacy.installThemeRcc(updated),"migrate legacy on update");
  }
+ const auto singleActive = [](const ThemeManager &manager, const QString &expected) {
+   int active = 0;
+   for (const auto &entry : manager.themes()) {
+     const auto row = entry.toMap();
+     if (!row.value("active").toBool()) continue;
+     if (row.value("id").toString() != expected) return false;
+     ++active;
+   }
+   return active == 1 && manager.activeThemeId() == expected;
+ };
  {
    ThemeManager reader(&paths);
    check(reader.installedVersion("test_theme")=="2.0.0","migrated update persists");
+   check(reader.applyTheme("test_theme") && singleActive(reader,"test_theme"),"only selected package active");
+ }
+ {
+   ThemeManager restart(&paths);
+   check(singleActive(restart,"test_theme"),"selection survives manager restart");
+ }
+ // Damage the selected package only after the last reader has unmounted it.
+ QFile damaged(nextPath);
+ check(damaged.exists() && damaged.open(QIODevice::WriteOnly) && damaged.write("bad")==3,"damage selected RCC");
+ damaged.close();
+ {
+   ThemeManager recovered(&paths);
+   check(!recovered.isInstalled("test_theme") && !recovered.applyTheme("test_theme"),"bad RCC cannot reactivate");
+   check(singleActive(recovered,"younglion.bronze-espresso") && recovered.number("alias.card.radius")>0
+         && recovered.color("color.background").isValid(),"exactly one usable built-in theme after failed restore");
  }
  qInfo()<<"PASS:"<<count<<"theme package assertions";
 }
