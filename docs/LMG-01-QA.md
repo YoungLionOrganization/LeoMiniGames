@@ -63,3 +63,32 @@ At bbc3b1776cb951a07fbc0c33e90ec184f720ca38 the API 35 wait runs between install
 ### Integrated checks on f5b71ac
 
 After merging #156 and #170 into main, direct GCC and Qt 6.8.2 builds on f5b71ac9674d563e4b2bdfacfae532a040043772 passed native startup recovery, 23 developer session checks, 70 lifecycle checks, 116 built-in persistence checks, 390 save checks, 119 game service checks and 908 external session checks. [Debian 13 x86_64 clean runtime](https://github.com/YoungLionOrganization/LeoMiniGames/actions/runs/51407867395/job/158852028939) passed six sessions and codec checks after install and reinstall, with 27,778 and 31,000 audible samples in separate PulseAudio captures. Uninstall retained user data.
+
+### Catalog availability and layout follow-up (LMG-01)
+
+On 2026-12-28, before changing the client, the release user agent on the Linux
+host received HTTP 200 and JSON from both production endpoints. Replay with
+`bash tools/ci/catalog_http_diagnostic.sh` for HTTP metadata, then run
+`QT_QPA_PLATFORM=offscreen build/LeoMiniGames --tls-smoke-test` at 9c04115 or
+later for both first pages. A direct Linux Qt 6.8.2 build of the probe at
+9c04115 verified both responses (19 mods and 15 themes in the catalog).
+Earlier encrypted 403 responses also affected the runner host. This isolates
+the refusal to HTTP handling after TLS. Identifying a specific rule requires
+the hosting provider's request logs. Keep #17 open for device verification.
+
+Run `python3 tests/test_ci_scripts.py -k verified_catalog_denial`. The former
+PR policy returned zero on the LiteSpeed 403 fixture. Both PR and main must
+reject it. Retain launch, interaction and TLS logs separately. A successful
+offline launch cannot establish catalog availability.
+
+For #13, the production mods catalog and its download ticket agreed on
+`chess_arena` 2.6.7, 1208903 bytes, SHA-256
+`6de479b1412d4990493af2eff3f50f5553f5215bf596207ff4b602915c6ef44d`.
+Run the Linux host with `--smoke-test`, `LMG_SMOKE_MOD_RCC` pointing to the
+verified package, `LMG_SMOKE_ONLY_MOD=1`, a fresh `LMG_SMOKE_OUTPUT` and
+`LMG_SMOKE_SIZE` set to each size. In the Debian offscreen software renderer
+the session opened and closed at 1280x720 and 640x360. The wide board center
+was approximately x=327 instead of 640. The setup column stayed visible.
+The narrow board was horizontally centered but extended below the viewport.
+The package owns this layout in ChessView.qml. This does not verify the
+original Arch/CachyOS environment or a fixed catalog build.
