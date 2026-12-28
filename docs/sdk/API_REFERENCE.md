@@ -166,6 +166,8 @@ Properties:
 - `qreal safeHeight READ safeHeight NOTIFY changed`
 - `qreal safeTop READ safeTop NOTIFY changed`
 - `qreal safeBottom READ safeBottom NOTIFY changed`
+- `qreal safeLeft READ safeLeft NOTIFY changed`
+- `qreal safeRight READ safeRight NOTIFY changed`
 - `qreal density READ density NOTIFY changed`
 - `bool portrait READ portrait NOTIFY changed`
 - `bool landscape READ landscape NOTIFY changed`
@@ -174,7 +176,7 @@ Properties:
 Methods:
 
 - `QVariantMap windowInsets(QObject *item)`
-- `void update(qreal width, qreal height, qreal top = 0.0, qreal bottom = 0.0, qreal density = 1.0)`
+- `void update(qreal width, qreal height, qreal top = 0.0, qreal bottom = 0.0, qreal density = 1.0, qreal left = 0.0, qreal right = 0.0)`
 
 Signals:
 

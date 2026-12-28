@@ -7,14 +7,26 @@ Item {
     signal backRequested()
     readonly property bool externalGame: App.currentGameSource === "ExternalRcc" || App.currentGameSource === "DeveloperRcc"
 
+    property real nativeLeft: 0
+    property real nativeRight: 0
+    readonly property var hostWindow: Window.window
+    onHostWindowChanged: Qt.callLater(root.syncViewport)
+    StackView.onActivated: syncViewport()
+
     function syncViewport() {
-        const insets = Viewport.windowInsets(root.externalGame ? externalContainer : gameLoader)
-        const simulated = App.currentGameSource === "DeveloperRcc" && Developer.profileWidth > 0
-        Viewport.update(simulated ? Developer.profileWidth : Math.max(Constants.viewportMinWidth, root.externalGame ? externalContainer.width : gameLoader.width),
-                        simulated ? Developer.profileHeight : Math.max(Constants.viewportMinHeight, root.externalGame ? externalContainer.height : gameLoader.height),
+        // Read sides before applying them to the column, avoiding a padding feedback loop.
+        const sides = Viewport.windowInsets(root)
+        nativeLeft = sides.left
+        nativeRight = sides.right
+        const insets = Viewport.windowInsets(gameArea)
+        const simulated = preview.simulated
+        Viewport.update(simulated ? Developer.profileWidth : root.width,
+                        simulated ? Developer.profileHeight : gameArea.height,
                         simulated ? Developer.profileSafeTop : insets.top,
                         simulated ? Developer.profileSafeBottom : insets.bottom,
-                        Screen.devicePixelRatio)
+                        Screen.devicePixelRatio,
+                        simulated ? preview.leftInset : nativeLeft,
+                        simulated ? preview.rightInset : nativeRight)
     }
 
     Connections { target: Viewport; function onNativeInsetsChanged() { root.syncViewport() } }
@@ -23,6 +35,9 @@ Item {
 
     Column {
         anchors.fill: parent
+        anchors.leftMargin: root.nativeLeft
+        anchors.rightMargin: root.nativeRight
+        clip: true
         spacing: Constants.spaceNone
 
         ThemeSurface {
@@ -89,11 +104,15 @@ Item {
         }
 
         Item {
+            id: gameArea
             width: parent.width
             height: Math.max(Constants.viewportMinHeight, parent.height - Constants.n("alias.gameHost.header.height") - saveWarning.height)
 
             Item {
-                id: externalContainer
+                id: preview
+                readonly property var profile: simulated ? Developer.deviceProfiles[Developer.selectedProfile] : null
+                readonly property real leftInset: profile ? (profile.safeLeft || 0) : 0
+                readonly property real rightInset: profile ? (profile.safeRight || 0) : 0
                 readonly property bool simulated: App.currentGameSource === "DeveloperRcc" && Developer.profileWidth > 0
                 width: simulated ? Developer.profileWidth : parent.width
                 height: simulated ? Developer.profileHeight : parent.height
@@ -102,6 +121,26 @@ Item {
                 visible: root.externalGame && ExternalRuntime.status === "ready"
                 clip: true
 
+                Item {
+                    id: externalContainer
+                    anchors.fill: parent
+                    anchors.leftMargin: preview.leftInset
+                    anchors.rightMargin: preview.rightInset
+                    clip: true
+                }
+                Rectangle {
+                    width: preview.leftInset
+                    height: parent.height
+                    color: Constants.danger
+                    opacity: Constants.ratio20
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    width: preview.rightInset
+                    height: parent.height
+                    color: Constants.danger
+                    opacity: Constants.ratio20
+                }
                 Rectangle {
                     visible: parent.simulated && Developer.profileSafeTop > 0
                     anchors.top: parent.top
@@ -127,8 +166,8 @@ Item {
                 anchors.fill: parent
                 source: root.externalGame ? "" : App.currentGameUrl
                 focus: true
-                onWidthChanged: root.syncViewport()
-                onHeightChanged: root.syncViewport()
+                onWidthChanged: Qt.callLater(root.syncViewport)
+                onHeightChanged: Qt.callLater(root.syncViewport)
                 onStatusChanged: {
                     root.syncViewport()
                     if (status === Loader.Ready) {
@@ -157,7 +196,7 @@ Item {
 
             Connections {
                 target: Developer
-                function onProfileChanged() { root.syncViewport() }
+                function onProfileChanged() { Qt.callLater(root.syncViewport) }
             }
 
             Connections {
