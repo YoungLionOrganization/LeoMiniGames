@@ -410,11 +410,10 @@ elif 'logcat -d' in args:
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(log.count('tlsSmokeTest true'), 1)
 
-    def test_known_verified_catalog_denial_is_pr_only_and_reported(self):
+    def test_verified_catalog_denial_fails_on_pr_and_main(self):
         denial = 'FAIL: HTTPS catalog probe: server replied with status code 403 HTTP 403 encrypted= true server= LiteSpeed content-type= text/html'
         result, _, _ = self.run_wrapper(catalog_policy='pr', probe_log=denial)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('Catalog availability NOT validated', result.stdout)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('completed a certificate-validated HTTPS catalog request', result.stdout)
         result, _, _ = self.run_wrapper(probe_log=denial)
         self.assertNotEqual(result.returncode, 0, result.stderr)
