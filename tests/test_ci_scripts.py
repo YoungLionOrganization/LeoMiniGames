@@ -339,9 +339,11 @@ elif 'resolve-activity' in args:
     print('xyz.younglion.leominigames/org.qtproject.qt.android.bindings.QtActivity')
 elif 'pidof' in args: print('123')
 elif 'exec-out cat /data/local/tmp/lmg-' in args:
-    tapped = 'input tap 90 40' in Path(os.environ['TEST_LOG']).read_text()
+    commands = Path(os.environ['TEST_LOG']).read_text()
+    tapped = commands.count('input tap 90 40') == 1
+    rotation = commands.rsplit('settings put system user_rotation ', 1)[1][0] if 'settings put system user_rotation ' in commands else '0'
     label = 'Back' if tapped and os.environ['TEST_FROZEN'] == '0' else 'Settings'
-    print(f'<hierarchy><node package="xyz.younglion.leominigames" content-desc="{label}" enabled="true" bounds="[70,20][110,60]"/></hierarchy>')
+    print(f'<hierarchy rotation="{rotation}"><node package="xyz.younglion.leominigames" content-desc="{label}" enabled="true" bounds="[70,20][110,60]"/></hierarchy>')
 elif 'logcat -d' in args:
     probes = os.environ['TEST_PROBE_LOG'].split('|NEXT|')
     index = Path(os.environ['TEST_LOG']).read_text().count('tlsSmokeTest true') - 1
@@ -372,7 +374,10 @@ elif 'logcat -d' in args:
                 result, log, args = self.run_wrapper(abi)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('certificate-validated HTTPS', result.stdout)
-                self.assertIn('input tap 90 40', log)
+                self.assertEqual(log.count('input tap 90 40'), 2)
+                self.assertIn('settings put system user_rotation 1', log)
+                self.assertIn('settings put system user_rotation 3', log)
+                self.assertIn('settings put system user_rotation 0', log)
                 self.assertEqual('cmd overlay list' in log, abi != 'x86')
                 self.assertIn('--device pixel_2', log)
                 self.assertIn('--ez xyz.younglion.leominigames.tlsSmokeTest true', log)

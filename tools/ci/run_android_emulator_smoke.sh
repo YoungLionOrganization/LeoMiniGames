@@ -68,4 +68,5 @@ while [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/nul
   fi
   sleep 2
  done
-bash "$(dirname "$0")/android_smoke_test.sh" "$APK" "$OUT"
+# Rotation settings are scoped to this disposable AVD.
+LMG_ROTATE_AVD=1 bash "$(dirname "$0")/android_smoke_test.sh" "$APK" "$OUT"
