@@ -4,5 +4,6 @@
 namespace TlsRuntime {
 bool initialize();
 QString diagnostic();
+bool validCatalogSample(const QByteArray &body);
 int probe();
 }
