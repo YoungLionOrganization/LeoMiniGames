@@ -72,7 +72,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       tag: ${{ steps.check.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
@@ -120,13 +120,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           path: automation
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           ref: ${{ needs.release.outputs.sha }}
@@ -188,13 +188,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           path: automation
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           ref: ${{ needs.release.outputs.sha }}
@@ -231,12 +231,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           path: automation
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release.outputs.sha }}
           path: source
@@ -321,12 +321,12 @@ jobs:
     if: github.event_name == 'release' || inputs.channel == 'obs' || inputs.channel == 'all'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           path: automation
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release.outputs.sha }}
           path: source
@@ -369,12 +369,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           path: automation
           ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release.outputs.sha }}
           path: source
