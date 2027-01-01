@@ -439,7 +439,7 @@ jobs:
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
             "${sign_args[@]}"
       - name: Cache Android Gradle distributions and dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             build-android/.lmg-gradle-home/wrapper/dists
@@ -543,7 +543,7 @@ jobs:
             -DQT_ANDROID_ABIS="arm64-v8a;armeabi-v7a;x86_64;x86" \
             "${sign_args[@]}"
       - name: Cache Android Gradle distributions and dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             build-android/.lmg-gradle-home/wrapper/dists
