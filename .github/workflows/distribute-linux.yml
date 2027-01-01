@@ -173,7 +173,7 @@ jobs:
           R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
           PACKAGE_REPOSITORY_URL: ${{ vars.PACKAGE_REPOSITORY_URL }}
         run: bash automation/packaging/publish-native.sh "$CHANNEL" "$TAG"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           name: ${{ matrix.channel }}-${{ runner.arch }}
@@ -207,7 +207,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
           PPA_SERIES: ${{ vars.LAUNCHPAD_SERIES }}
         run: bash automation/packaging/build-channel.sh "$CHANNEL" "$VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'release' || inputs.channel == matrix.channel || inputs.channel == 'all'
         with:
           name: ${{ matrix.channel }}-source
@@ -335,7 +335,7 @@ jobs:
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: bash automation/packaging/build-channel.sh obs "$VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: obs-source
           path: out/
@@ -396,7 +396,7 @@ jobs:
             flatpak build-import-bundle out/repo "out/$filename"
           done
           flatpak build-update-repo out/repo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flatpak-bundles
           path: out/*.flatpak
